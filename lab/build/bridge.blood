@@ -1,0 +1,57 @@
+namespace presspdf
+
+// Same job fields as the CLI. The only source of data is the supplied UTF-8 slice.
+struct Job {
+    html: str
+    letter: bool
+    landscape: bool
+    margins: Vec<f64>
+}
+priv struct PrintResult {
+    bytes: Vec<u8>
+    failed: bool
+}
+
+@export("presspdf_render")
+pub fn presspdf_render(input: [u8]) -> u64 {
+    let job = Job {
+        html: std.text.from_utf8_lossy(input)
+        letter: false
+        landscape: false
+        margins: [0.0, 0.0, 0.0, 0.0]
+    }
+    let failed = false
+    let bytes = try { render(job)? } catch {
+        Unsupported { reason } => {
+            failed = true
+            let message = std.bytes.Bytes.new()
+            message.push_str(reason)
+            std.bytes.Bytes.into_vec(move message)
+        }
+    }
+    let result = PrintResult { bytes: move bytes, failed }
+    match std.hot.try_box_new(move result) {
+        .Ok(raw) => raw
+        .Err(_) => 0
+    }
+}
+
+// Negative lengths describe a UTF-8 diagnostic instead of PDF data.
+@export("presspdf_size")
+pub fn presspdf_size(handle: u64) -> i32 {
+    let .Some(result) = std.hot.try_box_take<PrintResult>(handle) else { return 0 }
+    let n = result.bytes.len().to_i32()
+    let signed = if result.failed { -n } else { n }
+    std.hot.box_put(handle, move result)
+    signed
+}
+
+// Each job uses a fresh module instance. Copy once and release its result.
+@export("presspdf_take")
+pub fn presspdf_take(handle: u64, mut out: [u8]) -> i32 {
+    let .Some(result) = std.hot.try_box_take<PrintResult>(handle) else { return 0 }
+    let n = result.bytes.len()
+    if n != out.len() { return 0 }
+    let _ = std.slice.copy_bytes(mut out, result.bytes.view_of())
+    n.to_i32()
+}

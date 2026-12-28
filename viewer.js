@@ -448,7 +448,7 @@ function init(DATA) {
   pick.replaceChildren();
   DATA.pages.forEach((p) => option(pick, p.id, p.label));
   selectSample(DATA.pages[0]);
-  let active = 'compare',
+  let active = 'play',
     mode = 'side',
     revision = 0,
     shareReset;
@@ -632,6 +632,7 @@ function init(DATA) {
   }
 
   function urlFor(section) {
+    if (section === 'play') return $('play').dataset.route || '#play';
     if (section === 'compare') {
       const base = ['compare', slugs[pick.value], first.value, second.value, mode];
       if (mode === 'slider') base.push(swipe.value);
@@ -643,6 +644,10 @@ function init(DATA) {
     return '#' + section;
   }
   function sync() {
+    $('share').title =
+      active === 'play'
+        ? 'Copy the playground link without your HTML or URL'
+        : 'Copy a link to this view';
     prior = { first: first.value, second: second.value };
     history.replaceState(null, '', urlFor(active));
     document.querySelectorAll('[data-go]').forEach((a) => (a.href = urlFor(a.dataset.go)));
@@ -650,14 +655,22 @@ function init(DATA) {
   }
   function route() {
     const [section, sample, a, b, view, cut] = location.hash.slice(1).split('/');
-    active = panels.some((s) => s.id === section) ? section : 'compare';
+    active = panels.some((s) => s.id === section) ? section : 'play';
     if (dialog.open) dialog.close();
+    if ($('inspect').open) $('inspect').close();
     panels.forEach((s) => (s.hidden = s.id !== active));
     document.querySelectorAll('nav a').forEach((a) => {
       if (a.dataset.go === active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
-    if (active === 'compare') {
+    if (active === 'play') {
+      document.title = 'HTML to PDF playground · PressPDF';
+      import('./lab/play.mjs')
+        .then(({ start }) => {
+          if (active === 'play') start(sample);
+        })
+        .catch(showError);
+    } else if (active === 'compare') {
       selectSample(samples.get(sample) || DATA.pages[0], a, b);
       mode = modeButtons.some((el) => el.dataset.mode === view) ? view : 'side';
       position(parseFloat(cut));
@@ -735,7 +748,7 @@ function init(DATA) {
     clearTimeout(shareReset);
     try {
       await navigator.clipboard.writeText(location.href);
-      $('sharelabel').textContent = 'Copied';
+      $('sharelabel').textContent = active === 'play' ? 'Link copied' : 'Copied';
       shareReset = setTimeout(() => ($('sharelabel').textContent = 'Copy link'), 2100);
     } catch {
       window.prompt('Copy the link to this view', location.href);
@@ -748,7 +761,7 @@ function showError(error) {
   const errorBox = document.getElementById('problem');
   errorBox.hidden = false;
   errorBox.innerHTML =
-    'The results could not be loaded. Try refreshing or <a href="results/field-report.pdf">read the PDF report</a>.';
+    'This view could not be loaded. Try refreshing or <a href="results/field-report.pdf">read the PDF report</a>.';
 }
 fetch('results/field-test.json')
   .then((response) => {

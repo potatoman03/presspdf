@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Cap each renderer at 256 MiB of linear memory. Each worker also has a wall-clock limit.
+if [ -n "${RUST_LLD:-}" ]; then
+  exec "$RUST_LLD" -flavor wasm "$@" -z stack-size=4194304 --max-memory=268435456 --strip-all
+fi
+exec wasm-ld "$@" -z stack-size=4194304 --max-memory=268435456 --strip-all

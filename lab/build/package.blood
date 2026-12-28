@@ -1,0 +1,9 @@
+Package {
+    name: "presspdf"
+    version: "0.3.0"
+    caps: []
+    ffi: Ffi {
+        symbols: ["presspdf_render", "presspdf_size", "presspdf_take"]
+    }
+    deps: [Dep { name: "image", source: .Blood }, Dep { name: "html", source: .Blood }, Dep { name: "svg", source: .Blood }]
+}

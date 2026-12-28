@@ -7,41 +7,43 @@
     <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="Compare PressPDF, Puppeteer and BloodPDF prints side by side. Inspect real page images, changed pixels and measured timings across 115 HTML files."
+      content="Paste HTML or a public URL to compare PressPDF, BloodPDF and browser layout on your device. Download both PDFs and inspect real render times."
     />
-    <meta property="og:title" content="PressPDF · Side-by-side PDF comparison" />
+    <meta property="og:title" content="PressPDF · HTML to PDF playground" />
     <meta
       property="og:description"
-      content="The same page, four missing pictures. Compare actual PDF renders and explore speed, memory and fidelity across 115 HTML files."
+      content="Paste HTML or a URL. Render two PDFs in your browser with WebAssembly. Inspect real timings and compare with your browser layout."
     />
     <meta property="og:image" content="https://potatoman03.github.io/presspdf/preview.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Side-by-side prints of page 7 before and after PressPDF checked mode waited for the images."
+      content="The same field report rendered by PressPDF, BloodPDF and the browser."
     />
     <meta property="og:url" content="https://potatoman03.github.io/presspdf/" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://potatoman03.github.io/presspdf/" />
-    <title>PressPDF · Compare HTML to PDF renderers</title>
+    <title>PressPDF · HTML to PDF playground</title>
     <link rel="icon" href="press.svg" />
     <link rel="preload" href="fonts/regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/bold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="results/field-test.json" as="fetch" crossorigin />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="lab/play.css" />
     <script src="viewer.js" defer></script>
   </head>
   <body>
     <header>
       <div class="wrap top">
-        <a href="#compare" data-go="compare" class="mark" aria-label="PressPDF comparison"
+        <a href="#play" data-go="play" class="mark" aria-label="PressPDF comparison"
           ><img src="press.svg" alt="" width="27" height="30" /> PressPDF <span>HTML to PDF</span></a
         >
         <nav aria-label="Comparison sections">
-          <a href="#compare" data-go="compare" aria-current="page">Compare</a>
-          <a href="#speed" data-go="speed">Speed &amp; RAM</a>
+          <a href="#play" data-go="play" aria-current="page">Playground</a
+          ><a href="#compare" data-go="compare">Examples</a>
+          <a href="#speed" data-go="speed">Speed<span class="ramtext">&nbsp;&amp; RAM</span></a>
           <a href="#coverage" data-go="coverage">Coverage</a>
           <a href="#faults" data-go="faults">Failures</a>
           <a href="#method" data-go="method">Method</a>
@@ -72,7 +74,190 @@
       </div></noscript
     >
     <main class="wrap main">
-      <section id="compare" class="section compare">
+      <section id="play" class="section live">
+        <div class="lab-title">
+          <div>
+            <h1>Try your own HTML</h1>
+            <p>Paste HTML or a URL to compare two PDFs with your browser’s layout.</p>
+          </div>
+          <div class="local-note">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z M12 14v3"
+              />
+            </svg>
+            Runs locally with WebAssembly
+          </div>
+        </div>
+        <form id="compose" autocomplete="off">
+          <div class="editbar">
+            <div class="filetools">
+              <div class="tabs" role="group" aria-label="Input type">
+                <button type="button" id="asHTML" aria-pressed="true">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="m6 5-5 5 5 5m8-10 5 5-5 5m-2-12L8 17" /></svg
+                  >HTML
+                </button>
+                <button type="button" id="asURL" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"
+                    /></svg
+                  >URL
+                </button>
+              </div>
+              <button type="button" id="browse">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6V4h6l2 2h8v11H2Zm0 3h16" /></svg
+                >Open file
+              </button>
+              <input id="openHTML" type="file" accept=".html,.htm,.txt,text/html,text/plain" hidden />
+              <select id="example" aria-label="Load an example">
+                <option value="">Load example…</option>
+                <option value="field-report">Field report</option>
+                <option value="invoice">Invoice</option>
+                <option value="weather">Weather chart</option>
+                <option value="ticket">Event ticket</option>
+                <option value="pages">Multiple pages</option>
+              </select>
+            </div>
+            <div class="submittools">
+              <button type="button" id="erase">Clear</button>
+              <button type="button" id="stop" hidden>Stop</button>
+              <button type="submit" id="run" class="go" title="Render all panes (Ctrl or ⌘ + Enter)">
+                <svg viewBox="0 0 18 18" aria-hidden="true">
+                  <path d="M4.5 2.8 15 9 4.5 15.2Z" fill="currentColor" /></svg
+                >Render
+              </button>
+            </div>
+          </div>
+          <div id="htmlEntry" class="entry">
+            <textarea
+              id="inputHTML"
+              aria-label="HTML to render"
+              placeholder="Paste HTML or drop an HTML file here…"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              wrap="off"
+              rows="4"
+            ></textarea>
+            <button
+              type="button"
+              id="editSize"
+              class="resize"
+              aria-label="Expand editor"
+              title="Expand editor"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 8V3h5M3 3l6 6m8 3v5h-5m5 0-6-6" />
+              </svg>
+            </button>
+          </div>
+          <div id="urlEntry" class="entry" hidden>
+            <input
+              type="text"
+              id="inputURL"
+              inputmode="url"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              placeholder="Paste a public https:// URL"
+              aria-label="Public URL to render"
+            />
+            <p>
+              Sites must let this browser read their HTML. If a site blocks access, paste its source or
+              open a saved HTML file.
+            </p>
+          </div>
+          <div class="entrynotes">
+            <label
+              title="Fetch linked images, stylesheets and fonts directly from their hosts without cookies"
+              ><input type="checkbox" id="allowAssets" />Load linked images, CSS and fonts</label
+            >
+            <button
+              type="button"
+              id="toggleReader"
+              aria-pressed="false"
+              title="Strip complex styling for a more compatible reading copy"
+            >
+              Reader mode
+            </button>
+            <span id="inputSize"></span>
+          </div>
+        </form>
+        <div id="labWarning" role="alert" hidden></div>
+        <div class="resultsline">
+          <span id="runState" role="status" aria-live="polite">Loading the field report…</span>
+          <div class="pager" hidden>
+            <button type="button" id="pageBack" aria-label="Previous PDF page">←</button>
+            <span id="pdfIndex"></span>
+            <button type="button" id="pageNext" aria-label="Next PDF page">→</button>
+          </div>
+        </div>
+        <div id="paneJump" role="group" aria-label="Visible renderers">
+          <button type="button" data-view="presspdf" aria-pressed="true">PressPDF</button>
+          <button type="button" data-view="bloodpdf" aria-pressed="false">BloodPDF</button>
+          <button type="button" data-view="browser" aria-pressed="false">Browser</button>
+          <button type="button" data-view="all" aria-pressed="false">All 3</button>
+        </div>
+        <input id="referenceFile" type="file" accept=".pdf,application/pdf" hidden />
+        <div id="outlets"></div>
+        <p id="labLimits">
+          Both PDF times include creating the Wasm instance, encoding the input and copying the output.
+          They exclude fetching, compilation and previews. Browser time measures HTML layout only.
+        </p>
+        <details class="lab-help">
+          <summary>How rendering and privacy work</summary>
+          <p>
+            PressPDF native and BloodPDF create downloadable PDF files on this device. PDFium draws those
+            files for inspection. The browser pane displays a continuous, script-free HTML preview with
+            print rules applied where possible. Use <b>Print</b> to open your browser’s print dialog and
+            choose Save as PDF. Print settings and pagination can change the result. Choose
+            <b>Load PDF</b> in the browser pane to inspect a saved print alongside the other two files.
+          </p>
+          <p>
+            PDF times measure from a compiled module to the completed bytes. The two engines run one at a
+            time in fresh workers. The browser time includes creating the preview and waiting for the
+            document, images, fonts and a frame to settle. Browser layout does not include PDF export.
+            Short times vary with browser timer precision, hardware and load.
+          </p>
+          <p>
+            This page does not upload your HTML or save it to your link. URL requests go directly to the
+            site you enter. Linked assets are optional and expose your request to the sites hosting them.
+            No proxy, custom credentials or sign-in cookies are used. Some sites do not permit
+            cross-origin access. For those, save the page as HTML, or select and copy its content and
+            paste it into the editor.
+          </p>
+          <p>
+            Scripts and embedded frames are disabled. Both PDF engines receive the same static document.
+            Reader mode creates a simplified copy with basic styling for all three views. Unsupported
+            layouts, inaccessible images and uncommon fonts can differ. HTML is limited to 16 MiB after
+            embedding assets.
+          </p>
+          <p>
+            <a href="#method/credits">Credits and licenses</a> ·
+            <a
+              href="https://github.com/potatoman03/presspdf/tree/gh-pages/lab/build"
+              target="_blank"
+              rel="noreferrer"
+              >Wasm build source ↗</a
+            >
+          </p>
+        </details>
+      </section>
+      <dialog id="inspect" aria-label="Expanded result">
+        <div class="inspectbar">
+          <strong id="inspectTitle"></strong>
+          <div>
+            <button id="size100" type="button">100%</button
+            ><button id="closeInspect" type="button">Close ×</button>
+          </div>
+        </div>
+        <div id="fullview"></div>
+      </dialog>
+      <section id="compare" class="section compare" hidden>
         <aside>
           <div class="choice">
             <div class="row">
@@ -533,7 +718,32 @@ await page.evaluate(async () =&gt; {
           </p>
 
           <details id="credits">
-            <summary>Image credits and licenses</summary>
+            <summary>Credits and licenses</summary>
+            <p>
+              The live playground runs
+              <a
+                href="https://github.com/potatoman03/presspdf/tree/01a8ed006f02f3f724c5f89e6844a0be40d238d4"
+                >PressPDF 0.3.0</a
+              >
+              and
+              <a
+                href="https://github.com/ilyasakin/bloodpdf/tree/9d19f80ba29801f9af7a8a5311413f31d09f0a39"
+                >BloodPDF 9d19f80</a
+              >
+              by İlyas Akın, both compiled with Blood 0.0.25.
+              <a href="credits/LICENSE-bloodpdf.txt">BloodPDF</a> ·
+              <a href="credits/LICENSE-blood.txt">Blood</a> ·
+              <a href="credits/LICENSE-blood-dependencies.txt">Blood dependencies</a> ·
+              <a href="credits/LICENSE-unicode.txt">Unicode</a>.
+            </p>
+            <p>
+              Previews use <a href="credits/embedpdf.txt">EmbedPDF</a> and
+              <a href="credits/pdfium.txt">PDFium</a>. HTML and styles use
+              <a href="credits/dompurify.txt">DOMPurify</a>, <a href="credits/css-tree.txt">CSSTree</a>,
+              <a href="credits/mdn-data.txt">MDN data</a> and
+              <a href="credits/source-map-js.txt">source-map-js</a>. The weather example uses Vega’s
+              Seattle data.
+            </p>
             <p>
               These are rasterized excerpts of actual PDF prints. Page 7 shows
               <a href="https://en.wikipedia.org/wiki/Marie_Curie">Marie Curie by Wikipedia contributors</a
@@ -585,7 +795,8 @@ await page.evaluate(async () =&gt; {
           rel="noreferrer"
           >PressPDF 0.3.0</a
         >
-        &nbsp; / &nbsp; 28 Dec 2026 &nbsp; / &nbsp; Apple M5 Pro</span
+        <span class="past-bench">&nbsp; / &nbsp; 28 Dec 2026 &nbsp; / &nbsp; Apple M5 Pro</span
+        ><span class="on-device">&nbsp; / &nbsp; Runs on your device</span></span
       >
       <div>
         <a href="#method/credits">Credits</a
