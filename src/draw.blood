@@ -1,0 +1,274 @@
+namespace presspdf
+
+fn decimal(mut out: str, n: f64) {
+    if n==0.0 {
+        out.push("0")
+        return
+    }
+    if n>=0.0 && n<10000000.0 {
+        let whole=n.to_u64()
+        if n==whole.to_f64() {
+            std.text.push_u64(mut out,whole)
+            return
+        }
+        let scaled=n*1000.0
+        let rounded=(scaled+0.5).to_u64()
+        // Retain the full decimal conversion close to a rounding boundary.
+        let error=rounded.to_f64()-scaled
+        if error> -0.499998 && error<0.499998 {
+            std.text.push_u64(mut out,rounded/1000)
+            let fract=rounded%1000
+            if fract==0 { return }
+            out.push(".")
+            std.text.push_scalar(mut out,(48+fract/100).to_u32())
+            if fract%100!=0 {
+                std.text.push_scalar(mut out,(48+fract/10%10).to_u32())
+                if fract%10!=0 { std.text.push_scalar(mut out,(48+fract%10).to_u32()) }
+            }
+            return
+        }
+    }
+    std.text.push_f64_trimmed(mut out,n,3)
+}
+
+fn space_num(mut out: str, n: f64) {
+    out.push(" ")
+    decimal(mut out,n)
+}
+
+fn alpha_value(ink:u64) -> f64 {
+    if ink>CLEAR { ((ink>>24)-1).to_f64()/255.0 } else { 1.0 }
+}
+
+fn begin_ink(mut out:str,ink:u64) {
+    if ink>CLEAR {
+        let state=ink>>24
+        out.push("q /Ink$state gs ")
+    }
+}
+
+fn end_ink(mut out:str,ink:u64) {
+    if ink>CLEAR { out.push("Q\n") }
+}
+
+// Emit normalized DeviceRGB components to four decimal places. Keep
+// coordinate rounding separate so broad fills agree with browser PDFs.
+fn paint_component(mut out:str,value:u64) {
+    if value==0 { out.push("0"); return }
+    if value==255 { out.push("1"); return }
+    let v=(value*10000+127)/255
+    out.push(".")
+    std.text.push_scalar(mut out,(48+v/1000).to_u32())
+    if v%1000==0 { return }
+    std.text.push_scalar(mut out,(48+v/100%10).to_u32())
+    if v%100==0 { return }
+    std.text.push_scalar(mut out,(48+v/10%10).to_u32())
+    if v%10!=0 { std.text.push_scalar(mut out,(48+v%10).to_u32()) }
+}
+
+fn rgb_triplet(mut out:str,rgb:u64) {
+    paint_component(mut out,(rgb>>16)&255)
+    out.push(" ")
+    paint_component(mut out,(rgb>>8)&255)
+    out.push(" ")
+    paint_component(mut out,rgb&255)
+}
+
+fn paint(mut out: str, rgb: u64) {
+    rgb_triplet(mut out,rgb)
+    out.push(" rg\n")
+}
+
+fn win(c: u32) -> u32 fails { Unsupported } {
+    if c>=32 && c<=126 || c>=160 && c<=255 { return c }
+    match c {
+        8364 => 128, 8211 => 150, 8212 => 151, 8220 => 147, 8221 => 148,
+        8216 => 145, 8217 => 146, 8226 => 149, 8230 => 133,
+        8218=>130,402=>131,8222=>132,8224=>134,8225=>135,710=>136,8240=>137,352=>138,
+        8249=>139,338=>140,381=>142,732=>152,8482=>153,353=>154,8250=>155,339=>156,382=>158,376=>159,
+        _ => fail Unsupported {reason:"Use the browser for text outside WinAnsi"},
+    }
+}
+
+fn glyphs(mut out: str, text: str) fails { Unsupported } {
+    if std.text.is_ascii(text) && std.bytes.find_byte3(text,0,text.len(),40,41,92)==text.len() {
+        out.push(text)
+        return
+    }
+    for c in text.chars() {
+        let b = win(c)?
+        if b>126 {
+            out.push("\\")
+            std.text.push_u64(mut out,(b/64).to_u64())
+            std.text.push_u64(mut out,((b/8)%8).to_u64())
+            std.text.push_u64(mut out,(b%8).to_u64())
+        } else {
+            if b==40 || b==41 || b==92 { out.push("\\") }
+            std.text.push_scalar(mut out,b)
+        }
+    }
+}
+
+
+fn pair(mut out:str,x:f64,y:f64,op:str) {
+    decimal(mut out,x)
+    space_num(mut out,y)
+    out.push(op)
+}
+
+fn quad(mut out:str,x:f64,y:f64,w:f64,h:f64,op:str) {
+    pair(mut out,x,y," ")
+    pair(mut out,w,h,op)
+}
+
+fn curve(mut out:str,ax:f64,ay:f64,bx:f64,by:f64,x:f64,y:f64) {
+    quad(mut out,ax,ay,bx,by," ")
+    pair(mut out,x,y," c\n")
+}
+
+fn outline(mut out:str,x:f64,y:f64,w:f64,h:f64,radius:f64) {
+    if radius<=0.0 {
+        quad(mut out,x,y,w,h," re\n")
+        return
+    }
+    let r=smaller(radius,smaller(w,h)*0.5)
+    let t=r*0.447715250169
+    let u=x+w
+    let v=y+h
+    pair(mut out,x+r,y," m\n")
+    pair(mut out,u-r,y," l\n")
+    curve(mut out,u-t,y,u,y+t,u,y+r)
+    pair(mut out,u,v-r," l\n")
+    curve(mut out,u,v-t,u-t,v,u-r,v)
+    pair(mut out,x+r,v," l\n")
+    curve(mut out,x+t,v,x,v-t,x,v-r)
+    pair(mut out,x,y+r," l\n")
+    curve(mut out,x,y+t,x+t,y,x+r,y)
+    out.push("h\n")
+}
+
+fn fill_rect(mut out:str,x:f64,y:f64,w:f64,h:f64,ink:u64) {
+    if w<=0.0 || h<=0.0 || ink==CLEAR { return }
+    begin_ink(mut out,ink)
+    paint(mut out,ink)
+    quad(mut out,x,y,w,h," re f\n")
+    end_ink(mut out,ink)
+}
+
+fn stroke(mut out:str,ink:u64,w:f64) {
+    rgb_triplet(mut out,ink)
+    out.push(" RG ")
+    decimal(mut out,w)
+    out.push(" w\n")
+}
+
+fn styled_outline(mut out:str,s:Style,x:f64,y:f64,w:f64,h:f64,inset:f64) {
+    if s.radius>=0.0 && s.radius!=100000.0 {
+        outline(mut out,x+inset,y+inset,w-inset*2.0,h-inset*2.0,s.radius-inset)
+        return
+    }
+    let left=x+inset
+    let right=x+w-inset
+    let top=y+inset
+    let bottom=y+h-inset
+    let k=0.447715250169
+    let a=larger(0.0,s.corners.top-inset)
+    let b=larger(0.0,s.corners.right-inset)
+    let c=larger(0.0,s.corners.bottom-inset)
+    let d=larger(0.0,s.corners.left-inset)
+    let vertical=1.0
+    if s.radius==100000.0 {
+        a=(right-left)*0.5
+        b=a
+        c=a
+        d=a
+        if a>0.0 { vertical=(bottom-top)*0.5/a }
+    } else {
+        let scale=smaller((right-left)/larger(0.001,larger(a+b,c+d)),(bottom-top)/larger(0.001,larger(a+d,b+c)))
+        if scale<1.0 {
+            a*=scale
+            b*=scale
+            c*=scale
+            d*=scale
+        }
+    }
+    pair(mut out,left+a,top," m\n")
+    pair(mut out,right-b,top," l\n")
+    if b>0.0 { curve(mut out,right-b*k,top,right,top+b*vertical*k,right,top+b*vertical) }
+    pair(mut out,right,bottom-c*vertical," l\n")
+    if c>0.0 { curve(mut out,right,bottom-c*vertical*k,right-c*k,bottom,right-c,bottom) }
+    pair(mut out,left+d,bottom," l\n")
+    if d>0.0 { curve(mut out,left+d*k,bottom,left,bottom-d*vertical*k,left,bottom-d*vertical) }
+    pair(mut out,left,top+a*vertical," l\n")
+    if a>0.0 { curve(mut out,left,top+a*vertical*k,left+a*k,top,left+a,top) }
+    out.push("h\n")
+}
+
+fn border_stroke(mut out:str,a:Line,width:f64) {
+    if a.color>CLEAR { begin_ink(mut out,a.color) } else { out.push("q ") }
+    stroke(mut out,a.color,width)
+    if a.pattern==1 {
+        out.push("[")
+        pair(mut out,width*3.0,width*2.0,"] 0 d\n")
+    } else if a.pattern==2 {
+        out.push("1 J [0 ")
+        decimal(mut out,width*2.0)
+        out.push("] 0 d\n")
+    }
+}
+
+fn edge_stroke(mut out:str,a:Line,x:f64,y:f64,w:f64,h:f64) {
+    if a.size<=0.0 || a.color==CLEAR { return }
+    if a.pattern==0 {
+        fill_rect(mut out,x,y,w,h,a.color)
+        return
+    }
+    let vertical=w==a.size
+    let count=if a.pattern==3 { 2u64 } else { 1u64 }
+    let width=if count==2 { a.size/3.0 } else { a.size }
+    border_stroke(mut out,a,width)
+    for i in 0..count {
+        let offset=(i.to_f64()*2.0+0.5)*width
+        if vertical {
+            pair(mut out,x+offset,y," m ")
+            pair(mut out,x+offset,y+h," l S\n")
+        } else {
+            pair(mut out,x,y+offset," m ")
+            pair(mut out,x+w,y+offset," l S\n")
+        }
+    }
+    out.push("Q\n")
+}
+
+fn box(mut out:str,s:Style,x:f64,y:f64,w:f64,h:f64,background_ops:str="") {
+    if h<=0.0 || w<=0.0 { return }
+    if s.bg!=CLEAR {
+        begin_ink(mut out,s.bg)
+        paint(mut out,s.bg)
+        styled_outline(mut out,s,x,y,w,h,0.0)
+        out.push("f\n")
+        end_ink(mut out,s.bg)
+    }
+    if !background_ops.is_empty() { out.push(background_ops) }
+    let a=s.top
+    if a.size==s.right.size && a.size==s.bottom.size && a.size==s.left.size &&
+        a.color==s.left.color && a.color==s.right.color && a.color==s.bottom.color &&
+        a.pattern==s.left.pattern && a.pattern==s.right.pattern && a.pattern==s.bottom.pattern {
+        if a.size>0.0 && a.color!=CLEAR {
+            let width=if a.pattern==3 { a.size/3.0 } else { a.size }
+            border_stroke(mut out,a,width)
+            styled_outline(mut out,s,x,y,w,h,width*0.5)
+            out.push("S\n")
+            if a.pattern==3 {
+                styled_outline(mut out,s,x,y,w,h,width*2.5)
+                out.push("S\n")
+            }
+            out.push("Q\n")
+        }
+    } else {
+        edge_stroke(mut out,s.top,x,y,w,s.top.size)
+        edge_stroke(mut out,s.bottom,x,y+h-s.bottom.size,w,s.bottom.size)
+        edge_stroke(mut out,s.left,x,y,s.left.size,h)
+        edge_stroke(mut out,s.right,x+w-s.right.size,y,s.right.size,h)
+    }
+}

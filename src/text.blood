@@ -1,0 +1,237 @@
+namespace presspdf
+
+fn advance(c:u32,s:Face) -> f64 {
+    if s.mono { return 600.0 }
+    let b=if c>=32 && c<=126 { c } else { win(c) ?? 32 }
+    let i=b.to_u64()-32
+    if s.serif {
+        if s.italic { return if s.bold { SERIF_BOTH[i].to_f64() } else { SERIF_ITALIC[i].to_f64() } }
+        return if s.bold { SERIF_BOLD[i].to_f64() } else { SERIF[i].to_f64() }
+    }
+    if s.bold { BOLD[i].to_f64() } else { SANS[i].to_f64() }
+}
+
+fn measure(text:str,s:Face,fonts:Fonts) -> f64 {
+    if s.small_caps { return caps_width(text,s,fonts) }
+    let width=0.0
+    if s.resource>=12 {
+        let tt=fonts.active[s.resource-12]
+        if s.kern && !tt.kern.heads.is_empty() {
+            let prev:u64=0
+            let units=0.0
+            for c in text.chars() {
+                let g=glyph(tt,c)
+                units+=pair_shift(tt,prev,g)
+                width+=metric(tt,g)*s.size+s.spacing
+                prev=g
+            }
+            return width+units*s.size/tt.em
+        }
+        for c in text.chars() {
+            let advance=if c<256 { tt.widths[c.to_u64()] } else { metric(tt,glyph(tt,c)) }
+            width+=advance*s.size+s.spacing
+        }
+        return width
+    }
+    let count:u64=0
+    for c in text.chars() {
+        width+=advance(c,s)
+        count+=1
+    }
+    width*s.size/1000.0+s.spacing*count.to_f64()
+}
+
+// Normal line boxes use ascent, descent and line gap rounded separately
+// in CSS pixels. Use hhea metrics for embedded faces. The standard PDF
+// fonts use the metrics of the corresponding screen fonts on macOS.
+fn vertical_metrics(f:Face,fonts:Fonts) -> (f64,f64,f64) {
+    let px=f.size/0.75
+    if f.resource>=12 {
+        let tt=fonts.active[f.resource-12]
+        let scale=px/tt.em
+        return (std.f64.round(tt.ascent*scale),std.f64.round(-tt.descent*scale),std.f64.round(tt.gap*scale))
+    }
+    let scale=px/2048.0
+    if f.mono {
+        if f.mono_kind==1 {
+            let up=std.f64.round(1544.0*scale)
+            let down=std.f64.round(504.0*scale)
+            return (up+std.f64.round((up+down)*0.15),down,0.0)
+        }
+        if f.mono_kind==2 { return (std.f64.round(1705.0*scale),std.f64.round(615.0*scale),0.0) }
+        return (std.f64.round(1901.0*scale),std.f64.round(483.0*scale),0.0)
+    }
+    if f.serif { return (std.f64.round(1825.0*scale),std.f64.round(443.0*scale),std.f64.round(87.0*scale)) }
+    (std.f64.round(1854.0*scale),std.f64.round(434.0*scale),std.f64.round(67.0*scale))
+}
+
+fn normal_height(f:Face,fonts:Fonts) -> f64 {
+    let (up,down,gap)=vertical_metrics(f,fonts)
+    larger(1.0,up+down+gap)*0.75
+}
+
+fn line_size(f:Face) -> f64 {
+    if f.normal { return f.size*f.leading }
+    let units=std.f64.round(f.size/0.01171875)
+    larger(1.0,std.f64.floor(units*f.leading+0.0000001))*0.01171875
+}
+
+fn ascent(f:Face,fonts:Fonts) -> f64 {
+    let (up,down,_)=vertical_metrics(f,fonts)
+    let height=line_size(f)/0.75
+    // Half-leading is truncated toward zero in fixed-point units.
+    let correction=if height<up+down { 0.015625 } else { 0.0 }
+    std.f64.floor((up-down+height+correction)*0.5)*0.75-height*0.375
+}
+
+fn text_bounds(mut line:LineBox,f:Face,fonts:Fonts) {
+    let half=line_size(f)*0.5
+    let shift=ascent(f,fonts)+f.lift
+    line.above=larger(line.above,half+shift)
+    line.below=larger(line.below,half-shift)
+}
+
+fn fragment(mut scene:Scene,mut line:LineBox,value:str,w:f64,id:u64,f:Face,link:u64) {
+    scene.marks.push(Mark {kind:.Text,id,x:line.left+line.used,y:line.y,w,link,value:value.clone()})
+    line.used+=w
+    text_bounds(mut line,f,scene.fonts)
+}
+
+fn split_word(mut scene:Scene,mut line:LineBox,value:str,id:u64,f:Face,link:u64) fails { Unsupported } {
+    let begin:u64=0
+    let pos:u64=0
+    let w=0.0
+    while pos<value.len() {
+        let next=pos+std.text.scalar_len(value.byte(pos))
+        let size=measure(value[pos..next],f,scene.fonts)
+        if size>line.width { fail Unsupported {reason:"Glyph exceeds column width"} }
+        if line.used+w+size>line.width {
+            if begin!=pos { fragment(mut scene,mut line,value[begin..pos].clone(),w,id,f,link) }
+            flush(mut scene,mut line)
+            begin=pos
+            w=0.0
+        }
+        w+=size
+        pos=next
+    }
+    if pos!=begin { fragment(mut scene,mut line,value[begin..pos].clone(),w,id,f,link) }
+}
+
+fn literal(mut scene:Scene,mut line:LineBox,raw:str,id:u64,f:Face,link:u64) fails { Unsupported } {
+    let normalized=raw.replace("\r\n","\n").replace("\r","\n").replace("\t","        ")
+    let parts=normalized.split("\n")
+    for i in 0..parts.len() {
+        let text=parts[i]
+        if !text.is_empty() {
+            let size=measure(text,f,scene.fonts)
+            if line.used+size<=line.width+0.1 { fragment(mut scene,mut line,text,size,id,f,link) }
+            else {
+                if f.nowrap { fail Unsupported {reason:"Preformatted line exceeds column width"} }
+                let pos:u64=0
+                while pos<text.len() {
+                    let start=pos
+                    while pos<text.len() && !whitespace(text.byte(pos)) { pos+=1 }
+                    pos=skip_space(text,pos)
+                    let run=text[start..pos].clone()
+                    let advance=measure(run,f,scene.fonts)
+                    if line.used+advance>line.width+0.1 && line.used>0.0 { flush(mut scene,mut line) }
+                    if advance>line.width { split_word(mut scene,mut line,run,id,f,link)? }
+                    else { fragment(mut scene,mut line,run,advance,id,f,link) }
+                }
+            }
+        }
+        if i+1<parts.len() {
+            if line.first==scene.marks.len() && i!=0 { line.y+=line_size(f) }
+            flush(mut scene,mut line)
+        }
+    }
+}
+
+fn capital(value:str,turkic:bool) -> str {
+    if turkic { return std.text.upper(value.replace("i","İ").replace("ı","I")) }
+    std.text.upper(value)
+}
+
+fn caps_width(value:str,s:Face,fonts:Fonts) -> f64 {
+    let f=s
+    f.small_caps=false
+    let width=0.0
+    let i:u64=0
+    while i<value.len() {
+        let next=i+std.text.scalar_len(value.byte(i))
+        let letter=value[i..next]
+        let upper=capital(letter,s.turkic)
+        f.size=if upper!=letter { s.size*0.7 } else { s.size }
+        width+=measure(upper,f,fonts)
+        i=next
+    }
+    width
+}
+
+fn caps_text(mut out:str,value:str,x:f64,y:f64,s:Face,fonts:Fonts) fails { Unsupported } {
+    let f=s
+    f.small_caps=false
+    let left=x
+    let i:u64=0
+    let lower=false
+    let run=""
+    // Keep the original Unicode text selectable even for synthetic capitals.
+    out.push("/Span << /ActualText <FEFF")
+    for c in value.chars() {
+        if c>65535 { fail Unsupported {reason:"Use a browser for supplementary small caps"} }
+        std.text.push_hex_u64_upper(mut out,c.to_u64(),4)
+    }
+    out.push("> >> BDC\n")
+    while i<value.len() {
+        let next=i+std.text.scalar_len(value.byte(i))
+        let letter=value[i..next]
+        let upper=capital(letter,s.turkic)
+        if lower!=(upper!=letter) {
+            if !run.is_empty() {
+                text_op(mut out,run,left,y,f,fonts)?
+                left+=measure(run,f,fonts)
+                run=""
+            }
+            lower=!lower
+            f.size=if lower { s.size*0.7 } else { s.size }
+        }
+        run.push(upper)
+        i=next
+    }
+    if !run.is_empty() { text_op(mut out,run,left,y,f,fonts)? }
+    out.push("EMC\n")
+}
+
+// A word can span multiple inline elements. When the next run no longer
+// fits, wrap from the preceding legal space and keep the original styles.
+fn join_run(mut scene:Scene,mut line:LineBox,nodes:Vec<Node>,raw:str,f:Face) fails { Unsupported } {
+    if raw.is_empty() || whitespace(raw.byte(0)) || f.nowrap || f.pre { return }
+    let end:u64=0
+    while end<raw.len() && !whitespace(raw.byte(end)) { end+=1 }
+    let width=measure(raw[0..end],f,scene.fonts)
+    if line.used+width<=line.width+0.001 { return }
+    let k=scene.marks.len()-1
+    if scene.marks[k].kind!=.Text { return }
+    let id=scene.marks[k].id
+    let link=scene.marks[k].link
+    let prev=nodes[id].style.face
+    if prev.nowrap || prev.pre { return }
+    let text=scene.marks[k].value.clone()
+    let start=text.rfind(" ") ?? text.len()
+    if start<text.len() {
+        let head=text[0..start].clone()
+        let tail=text[start+1..text.len()].clone()
+        let w=measure(head,prev,scene.fonts)
+        line.used-=scene.marks[k].w-w
+        scene.marks[k].w=w
+        scene.marks[k].value=move head
+        flush(mut scene,mut line,true)
+        fragment(mut scene,mut line,tail,measure(tail,prev,scene.fonts),id,prev,link)
+    } else if k>line.first && scene.marks[k].separated {
+        let x=scene.marks[k].x
+        line.used=larger(0.0,x-line.left-measure(" ",prev,scene.fonts))
+        scene.marks.truncate(k)
+        flush(mut scene,mut line,true)
+        fragment(mut scene,mut line,text,measure(text,prev,scene.fonts),id,prev,link)
+    }
+}

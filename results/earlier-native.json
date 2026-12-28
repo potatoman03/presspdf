@@ -1,0 +1,1451 @@
+{
+  "scope": "First pass with the same CLI binaries, Chromium, disk outputs and inputs. Includes all CPU worker counts tested. The checked browser wrapper changed afterwards. Only the standalone and direct Chromium timings from this pass are retained here. Order includes all drivers run. The report uses a separate full rerun.",
+  "cases": {
+    "archive-1": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": true,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 9,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          59.97,
+          58.138,
+          59.102,
+          64.189,
+          61.669,
+          55.869,
+          72.689,
+          60.953,
+          58.867
+        ],
+        "bloodpdf": [
+          818.455,
+          783.621,
+          759.404,
+          799.707,
+          740.064,
+          753.951,
+          749.399,
+          826.539,
+          778.093
+        ],
+        "chrome": [
+          5884.306,
+          5577.041,
+          5362.713,
+          5576.283,
+          5386.352,
+          5477.974,
+          5836.428,
+          6063.82,
+          5346.151
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 59.97,
+        "bloodpdf": 778.093,
+        "chrome": 5576.283
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5064904,
+        "bloodpdf": 5844457,
+        "chrome": 53750056
+      }
+    },
+    "archive-16": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 16,
+      "archive": true,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          23.954,
+          35.749,
+          26.805,
+          36.507,
+          37.218,
+          28.608
+        ],
+        "bloodpdf": [
+          219.852,
+          335.852,
+          213.446,
+          207.567,
+          212.954,
+          261.509
+        ],
+        "chrome": [
+          3654.73,
+          3573.495,
+          3668.533,
+          2924.905,
+          3313.558,
+          3299.553
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 32.1785,
+        "bloodpdf": 216.649,
+        "chrome": 3443.5265
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5064904,
+        "bloodpdf": 5844457,
+        "chrome": 53750056
+      }
+    },
+    "archive-2": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 2,
+      "archive": true,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          65.511,
+          54.59,
+          76.492,
+          40.719,
+          45.099,
+          40.939
+        ],
+        "bloodpdf": [
+          740.143,
+          665.732,
+          522.997,
+          485.801,
+          483.898,
+          482.264
+        ],
+        "chrome": [
+          5052.788,
+          4126.199,
+          3894.976,
+          4018.356,
+          3864.71,
+          4079.68
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 49.8445,
+        "bloodpdf": 504.399,
+        "chrome": 4049.018
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5064904,
+        "bloodpdf": 5844457,
+        "chrome": 53750056
+      }
+    },
+    "archive-4": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 4,
+      "archive": true,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          22.497,
+          26.788,
+          23.416,
+          28.554,
+          23.341,
+          23.064
+        ],
+        "bloodpdf": [
+          224.153,
+          228.448,
+          223.755,
+          234.185,
+          222.363,
+          221.433
+        ],
+        "chrome": [
+          2015.968,
+          2164.801,
+          2181.46,
+          2141.343,
+          2141.519,
+          2047.037
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 23.378500000000003,
+        "bloodpdf": 223.954,
+        "chrome": 2141.4309999999996
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5064904,
+        "bloodpdf": 5844457,
+        "chrome": 53750056
+      }
+    },
+    "archive-8": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 8,
+      "archive": true,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          22.358,
+          31.242,
+          26.583,
+          43.99,
+          32.206,
+          30.076
+        ],
+        "bloodpdf": [
+          314.371,
+          265.573,
+          239.083,
+          282.695,
+          297.735,
+          235.933
+        ],
+        "chrome": [
+          3044.851,
+          2831.443,
+          3410.667,
+          3249.566,
+          3591.893,
+          3371.209
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 30.659,
+        "bloodpdf": 274.134,
+        "chrome": 3310.3875
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5064904,
+        "bloodpdf": 5844457,
+        "chrome": 53750056
+      }
+    },
+    "embedded": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "075852fa3ebe485403e59209d08f39b867a9ccf7f85e5aad97de791b346cb7ca",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "fonts",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 8,
+      "documents": 24,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          205.844,
+          202.279,
+          208.151,
+          207.685,
+          206.409,
+          198.948,
+          198.849,
+          196.632
+        ],
+        "bloodpdf": [
+          702.38,
+          699.663,
+          698.212,
+          742.042,
+          710.531,
+          686.261,
+          691.592,
+          687.977
+        ],
+        "chrome": [
+          2122.117,
+          2105.908,
+          2108.119,
+          2248.44,
+          2123.2,
+          2104.469,
+          2079.881,
+          2110.558
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 204.0615,
+        "bloodpdf": 698.9375,
+        "chrome": 2109.3385
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 2580565,
+        "bloodpdf": 2268728,
+        "chrome": 2392950
+      }
+    },
+    "heldout": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "8d75f781904b1794204d1af17c375846f54a1c965fa32f879042a4b7d9ae46c0",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "heldout",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 200,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          44.178,
+          47.715,
+          45.285,
+          45.967,
+          48.347,
+          51.798
+        ],
+        "bloodpdf": [
+          345.432,
+          347.341,
+          340.264,
+          329.734,
+          364.26,
+          358.478
+        ],
+        "chrome": [
+          2530.467,
+          2518.889,
+          2453.95,
+          2333.532,
+          2532.821,
+          2510.639
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 46.841,
+        "bloodpdf": 346.3865,
+        "chrome": 2514.764
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 2039100,
+        "bloodpdf": 2382410,
+        "chrome": 21835997
+      }
+    },
+    "mixed-1": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          107.017,
+          111.622,
+          99.781,
+          104.983,
+          100.534,
+          110.058
+        ],
+        "bloodpdf": [
+          897.835,
+          808.932,
+          869.549,
+          823.682,
+          772.922,
+          878.11
+        ],
+        "chrome": [
+          5524.721,
+          5289.751,
+          5404.448,
+          5460.291,
+          5386.122,
+          8473.647
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 106.0,
+        "bloodpdf": 846.6155,
+        "chrome": 5432.369500000001
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5013882,
+        "bloodpdf": 5793435,
+        "chrome": 53699034
+      }
+    },
+    "mixed-16": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 16,
+      "archive": false,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          77.576,
+          65.635,
+          78.677,
+          87.095,
+          71.125,
+          72.781
+        ],
+        "bloodpdf": [
+          200.24,
+          227.983,
+          229.683,
+          242.538,
+          245.627,
+          201.365
+        ],
+        "chrome": [
+          3077.704,
+          2955.273,
+          3143.441,
+          3605.939,
+          3318.719,
+          3683.256
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 75.1785,
+        "bloodpdf": 228.833,
+        "chrome": 3231.08
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5013882,
+        "bloodpdf": 5793435,
+        "chrome": 53699034
+      }
+    },
+    "mixed-2": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 2,
+      "archive": false,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          155.489,
+          194.239,
+          95.485,
+          69.963,
+          64.168,
+          124.252
+        ],
+        "bloodpdf": [
+          895.745,
+          846.171,
+          455.297,
+          442.338,
+          509.495,
+          828.022
+        ],
+        "chrome": [
+          6169.561,
+          5774.917,
+          5529.636,
+          3689.258,
+          3646.838,
+          3229.925
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 109.8685,
+        "bloodpdf": 668.7585,
+        "chrome": 4609.447
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5013882,
+        "bloodpdf": 5793435,
+        "chrome": 53699034
+      }
+    },
+    "mixed-4": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 4,
+      "archive": false,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 9,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          45.3,
+          55.82,
+          44.659,
+          44.907,
+          51.455,
+          47.481,
+          49.198,
+          68.926,
+          64.998
+        ],
+        "bloodpdf": [
+          615.087,
+          212.272,
+          205.395,
+          225.063,
+          986.513,
+          259.409,
+          238.105,
+          209.802,
+          217.061
+        ],
+        "chrome": [
+          2071.918,
+          1979.507,
+          2892.571,
+          3396.463,
+          1729.095,
+          2574.616,
+          2560.686,
+          2332.991,
+          2420.764
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 49.198,
+        "bloodpdf": 225.063,
+        "chrome": 2420.764
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5013882,
+        "bloodpdf": 5793435,
+        "chrome": 53699034
+      }
+    },
+    "mixed-8": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 8,
+      "archive": false,
+      "corpus": "mixed",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 500,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "presspdf",
+          "bloodpdf"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          67.21,
+          62.741,
+          80.007,
+          74.112,
+          95.808,
+          80.208
+        ],
+        "bloodpdf": [
+          234.728,
+          226.326,
+          339.811,
+          324.761,
+          314.182,
+          274.514
+        ],
+        "chrome": [
+          2864.405,
+          2402.876,
+          3066.642,
+          3995.503,
+          3820.341,
+          3774.171
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 77.0595,
+        "bloodpdf": 294.348,
+        "chrome": 3420.4065
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 5013882,
+        "bloodpdf": 5793435,
+        "chrome": 53699034
+      }
+    },
+    "public": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "13ab38d472c314e4f0cef48585aeb4e1d78a054995c9bc74a7fca60096590473",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "upstream",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 8,
+      "documents": 24,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          113.247,
+          115.986,
+          107.592,
+          112.542,
+          114.512,
+          111.268,
+          113.305,
+          106.076
+        ],
+        "bloodpdf": [
+          408.795,
+          429.331,
+          416.438,
+          428.363,
+          416.131,
+          411.647,
+          407.297,
+          406.08
+        ],
+        "chrome": [
+          1889.039,
+          1840.377,
+          1939.516,
+          1872.802,
+          1862.754,
+          1853.272,
+          1873.019,
+          1826.82
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 112.8945,
+        "bloodpdf": 413.889,
+        "chrome": 1867.7779999999998
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 2580563,
+        "bloodpdf": 1439724,
+        "chrome": 5775683
+      }
+    },
+    "raster": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "f2742fd08eb3f6c293608ec428c935eac807c83e09ddb661cb070c64fff41e40",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "raster",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 6,
+      "documents": 96,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          109.634,
+          136.295,
+          124.036,
+          116.541,
+          109.992,
+          143.429
+        ],
+        "bloodpdf": [
+          897.728,
+          916.082,
+          981.546,
+          964.203,
+          898.443,
+          972.717
+        ],
+        "chrome": [
+          2151.467,
+          2199.771,
+          2199.097,
+          2165.192,
+          2163.797,
+          2277.633
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 120.2885,
+        "bloodpdf": 940.1424999999999,
+        "chrome": 2182.1445000000003
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 9795704,
+        "bloodpdf": 16315811,
+        "chrome": 18942836
+      }
+    },
+    "single": {
+      "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+      "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+      "sha256": "979cbdeab4bca1df6c4012ef836886372872cccdd790c4bae31f0de7c127b56e",
+      "puppeteer": "26.3.0",
+      "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+      "cpu": "Apple M5 Pro",
+      "workers": 1,
+      "archive": false,
+      "corpus": "single",
+      "chromium": "HeadlessChrome/160.0.8195.19",
+      "rounds": 12,
+      "documents": 1,
+      "order": [
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native"
+        ],
+        [
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto"
+        ],
+        [
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf"
+        ],
+        [
+          "chrome",
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf"
+        ],
+        [
+          "press",
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome"
+        ],
+        [
+          "native",
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press"
+        ],
+        [
+          "auto",
+          "presspdf",
+          "bloodpdf",
+          "chrome",
+          "press",
+          "native"
+        ]
+      ],
+      "timesMs": {
+        "presspdf": [
+          4.379,
+          4.344,
+          4.286,
+          4.197,
+          4.76,
+          4.72,
+          4.779,
+          4.232,
+          4.906,
+          4.491,
+          4.509,
+          4.406
+        ],
+        "bloodpdf": [
+          12.218,
+          13.577,
+          11.449,
+          11.766,
+          12.887,
+          13.434,
+          13.437,
+          12.362,
+          12.008,
+          12.369,
+          11.8,
+          11.918
+        ],
+        "chrome": [
+          345.024,
+          333.032,
+          329.679,
+          334.291,
+          370.864,
+          365.139,
+          361.488,
+          357.144,
+          355.6,
+          351.785,
+          351.724,
+          354.197
+        ]
+      },
+      "mediansMs": {
+        "presspdf": 4.448499999999999,
+        "bloodpdf": 12.29,
+        "chrome": 352.991
+      },
+      "pdfBytesLastRound": {
+        "presspdf": 24008,
+        "bloodpdf": 43778,
+        "chrome": 185748
+      }
+    }
+  }
+}

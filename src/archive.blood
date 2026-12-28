@@ -1,0 +1,116 @@
+namespace presspdf
+
+// Store PDFs directly. Keep the central directory and a small write buffer,
+// never a second in-memory copy of the entire export.
+struct StoredZip {
+    offset:u64=0
+    data:std.bytes.Bytes=std.bytes.Bytes.with_capacity(262144)
+    index:std.bytes.Bytes=std.bytes.Bytes.new()
+}
+
+fn flush_zip(mut out:StoredZip,file:std.sys.AtomicFile) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !out.data.is_empty() {
+        file.write_all(out.data.view_of())?
+        out.data.clear()
+    }
+}
+
+fn zip_pdf(mut out:StoredZip,file:std.sys.AtomicFile,pdf:FileResult,source:str) needs { std.sys.Fs } fails { Unsupported,std.sys.IoError } {
+    if !pdf.error.is_empty() {
+        let error=pdf.error
+        fail Unsupported {reason:"$source: $error"}
+    }
+    let name=pdf.name
+    let count=name.len()
+    let length=pdf.data.len()
+    if count>65535 || name.contains("\\") || name.contains(":") { fail Unsupported {reason:"Invalid archive entry name: $name"} }
+    let next=out.offset+30+count+length
+    if next+out.index.len()+46+count+22>=4294967295 { fail Unsupported {reason:"Archive requires ZIP64. Use batch or smaller exports."} }
+
+    let start=out.data.len()
+    out.data.push_u32_le(0x04034b50)
+    out.data.push_u16_le(20)
+    out.data.push_u16_le(0x0800) // UTF-8, no trailing data descriptor
+    out.data.push_u16_le(0)
+    out.data.push_u16_le(0)
+    out.data.push_u16_le(33) // 1980-01-01
+    out.data.push_u32_le(pdf.crc)
+    out.data.push_u32_le(length.to_u32())
+    out.data.push_u32_le(length.to_u32())
+    out.data.push_u16_le(count.to_u16())
+    out.data.push_u16_le(0)
+
+    out.index.push_u32_le(0x02014b50)
+    out.index.push_u16_le(20)
+    out.index.push_bytes(out.data.view_of()[start+4..start+30])
+    out.index.push_u32_le(0)
+    out.index.push_u32_le(0)
+    out.index.push_u16_le(0)
+    out.index.push_u32_le(out.offset.to_u32())
+    out.index.push_str(name)
+    out.offset=next
+    out.data.push_str(name)
+    if length>=131072 {
+        flush_zip(mut out,file)?
+        file.write_all(pdf.data.view_of())?
+    } else {
+        out.data.push_bytes(pdf.data.view_of())
+        if out.data.len()>=131072 { flush_zip(mut out,file)? }
+    }
+}
+
+fn write_entries(file:std.sys.AtomicFile,dir:str,names:Vec<str>,workers:u64,local:bool) needs { std.sys.Fs,std.tasks.Tasks } fails { Unsupported,std.sys.IoError } {
+    let out=StoredZip {index:std.bytes.Bytes.with_capacity(70*names.len()+22)}
+    let start:u64=0
+    while start<names.len() {
+        if workers==1 {
+            let pdf=one_file(dir,"",names[start],true,local)
+            zip_pdf(mut out,file,pdf,names[start])?
+            start+=1
+            continue
+        }
+        let n=if names.len()-start>64 { 64u64 } else { names.len()-start }
+        let group=render_files(dir,"",names,start,n,workers,true,local)
+        for pdf in group {
+            zip_pdf(mut out,file,pdf,names[start])?
+            start+=1
+        }
+    }
+    flush_zip(mut out,file)?
+    let size=out.index.len().to_u32()
+    out.index.push_u32_le(0x06054b50)
+    out.index.push_u32_le(0)
+    out.index.push_u16_le(names.len().to_u16())
+    out.index.push_u16_le(names.len().to_u16())
+    out.index.push_u32_le(size)
+    out.index.push_u32_le(out.offset.to_u32())
+    out.index.push_u16_le(0)
+    file.write_all(out.index.view_of())?
+}
+
+fn write_archive(dir:str,dest:str,names:Vec<str>,workers:u64,local:bool) -> str needs { std.sys.Fs,std.tasks.Tasks } {
+    let file=std.sys.AtomicFile.create(dest,384) ?? return "Could not open a temporary ZIP beside the destination"
+    let status=try {
+        write_entries(file,dir,names,workers,local)?
+        ""
+    } catch {
+        Unsupported {reason} => reason,
+        std.sys.IoError {..} => "Could not write complete ZIP",
+    }
+    if !status.is_empty() {
+        file.abort()
+        return status
+    }
+    // A successful link makes the whole file visible in one step and cannot
+    // overwrite an existing destination, even if another process races us.
+    let (tmp,fd)=file.into_parts()
+    let error=try {
+        std.sys.Fs.close(move fd)?
+        std.sys.Fs.link_os(tmp,std.path.OsPath.from_str(dest))?
+        ""
+    } catch {
+        std.sys.IoError {..} => "Could not publish ZIP. Choose a new path on a volume that supports hard links."
+    }
+    std.sys.Fs.remove_os(tmp) ?? return "Could not remove temporary ZIP"
+    error
+}

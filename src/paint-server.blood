@@ -1,0 +1,99 @@
+namespace presspdf
+
+fn relative(n:Node,field:str,fallback:f64) -> f64 fails { Unsupported } {
+    let raw=attr(n,field)
+    if raw.is_empty() { return fallback }
+    if raw.ends_with("%") { return fraction(raw)? }
+    number(raw)?
+}
+
+fn svg_bounds(n:Node) -> Viewport fails { Unsupported } {
+    if n.tag=="rect" {
+        return Viewport {x:svg_number(n,"x",0.0)?,y:svg_number(n,"y",0.0)?,w:svg_number(n,"width",0.0)?,h:svg_number(n,"height",0.0)?}
+    }
+    if n.tag=="circle" || n.tag=="ellipse" {
+        let r=svg_number(n,"r",0.0)?
+        let rx=svg_number(n,"rx",r)?
+        let ry=svg_number(n,"ry",r)?
+        return Viewport {x:svg_number(n,"cx",0.0)?-rx,y:svg_number(n,"cy",0.0)?-ry,w:rx*2.0,h:ry*2.0}
+    }
+    if n.tag=="path" {
+        let d=attr(n,"d")
+        let path=svg.PathBuf {cmds:[]}
+        svg.parse_path_d(d,svg.Span {start:0,end:d.len()},mut path)
+        let min_x=10000000.0
+        let min_y=min_x
+        let max_x=-min_x
+        let max_y=max_x
+        for cmd in path.cmds {
+            match cmd {
+                .Move {x,y}|.Line {x,y} => {
+                    min_x=smaller(x,min_x)
+                    max_x=larger(x,max_x)
+                    min_y=smaller(y,min_y)
+                    max_y=larger(y,max_y)
+                },
+                .Close=>{},
+                _=>fail Unsupported {reason:"A gradient on a curved path needs a browser"},
+            }
+        }
+        return Viewport {x:min_x,y:min_y,w:max_x-min_x,h:max_y-min_y}
+    }
+    fail Unsupported {reason:"Unsupported SVG gradient geometry"}
+}
+
+fn svg_gradient(mut out:str,mut scene:Scene,nodes:Vec<Node>,id:u64,key:u64,brush:Brush) fails { Unsupported } {
+    let server=nodes[brush.gradient]
+    let box=svg_bounds(nodes[id])?
+    if box.w<=0.0 || box.h<=0.0 { fail Unsupported {reason:"Invalid gradient bounds"} }
+    let spec=""
+    let mode=attr(server,"gradientunits")
+    if !mode.is_empty() && mode!="objectBoundingBox" || !attr(server,"gradienttransform").is_empty() {
+        fail Unsupported {reason:"Unsupported SVG gradient units or transform"}
+    }
+    if server.tag=="lineargradient" {
+        spec.push("<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [")
+        quad(mut spec,relative(server,"x1",0.0)?,relative(server,"y1",0.0)?,relative(server,"x2",1.0)?,relative(server,"y2",0.0)?,"]")
+    } else if server.tag=="radialgradient" {
+        let cx=relative(server,"cx",0.5)?
+        let cy=relative(server,"cy",0.5)?
+        spec.push("<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [")
+        pair(mut spec,relative(server,"fx",cx)?,relative(server,"fy",cy)?," 0 ")
+        pair(mut spec,cx,cy," ")
+        decimal(mut spec,relative(server,"r",0.5)?)
+        spec.push("]")
+    } else { fail Unsupported {reason:"Expected a linear or radial gradient"} }
+    let colors:Vec<u64>=[]
+    let alpha:Vec<u64>=[]
+    let stops:Vec<f64>=[]
+    let mask=false
+    for pos in server.children {
+        let stop=nodes[pos]
+        if stop.tag=="#" && stop.text.trim().is_empty() { continue }
+        if stop.tag!="stop" || !stop.inline_css.is_empty() { fail Unsupported {reason:"Malformed gradient stop"} }
+        let offset=relative(stop,"offset",0.0)?
+        let ink=color(attr(stop,"stop-color"))?
+        let value=relative(stop,"stop-opacity",1.0)?*alpha_value(ink)
+        if ink==CLEAR || value<0.0 || value>1.0 || offset>1.0 || offset<0.0 ||
+            !stops.is_empty() && offset<=stops[stops.len()-1] { fail Unsupported {reason:"Invalid SVG gradient stop"} }
+        if value<1.0 { mask=true }
+        colors.push(ink)
+        alpha.push((value*255.0+0.5).to_u64()*65793)
+        stops.push(offset)
+    }
+    if stops.len()<2 || stops.len()>64 || stops[0]!=0.0 || stops[stops.len()-1]!=1.0 {
+        fail Unsupported {reason:"Use SVG stops spanning 0 to 100 percent"}
+    }
+    scene.shades.push("/V$key ")
+    scene.shades.push(spec)
+    color_function(mut scene.shades,colors,stops)
+    out.push("q ")
+    svg_shape(mut out,nodes[id])?
+    out.push(if brush.evenodd { "W* n\n" } else { "W n\n" })
+    quad(mut out,box.w,0.0,0.0,box.h," ")
+    pair(mut out,box.x,box.y," cm\n")
+    if mask {
+        gradient_mask(mut scene,mut out,key,spec,"0 0 1 1",alpha,stops)
+    }
+    out.push("/V$key sh Q\n")
+}

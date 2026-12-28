@@ -1,0 +1,23 @@
+{
+  "dpi": 144,
+  "documents": {
+    "field-report": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    }
+  }
+}

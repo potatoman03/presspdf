@@ -1,0 +1,24 @@
+namespace presspdf
+
+struct Unsupported {reason:str}
+
+fn render(job:Job) -> Vec<u8> fails { Unsupported } {
+    let opts=bloodpdf.RenderOptions.default()
+    if job.letter {
+        opts.page_width=bloodpdf.PAGE_LETTER_WIDTH
+        opts.page_height=bloodpdf.PAGE_LETTER_HEIGHT
+    }
+    opts.landscape=job.landscape
+    opts.margin_top=job.margins[0]
+    opts.margin_right=job.margins[1]
+    opts.margin_bottom=job.margins[2]
+    opts.margin_left=job.margins[3]
+    let result=bloodpdf.render_html_to_pdf(job.html,opts)
+    result.pdf_bytes
+}
+
+// Local asset loading belongs to the PressPDF CLI. The timed inputs are
+// self-contained and both engines share the batch/worker implementation.
+fn render_local(path:str) -> Vec<u8> fails { Unsupported } {
+    fail Unsupported {reason:"The benchmark accepts only self-contained inputs: $path"}
+}

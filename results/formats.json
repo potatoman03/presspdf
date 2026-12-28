@@ -1,0 +1,212 @@
+{
+  "dpi": 192,
+  "comparison": {
+    "pages": [
+      2,
+      2
+    ],
+    "sameText": true,
+    "sameTextWithoutWhitespace": true,
+    "sameImageCount": true,
+    "sameLinks": true,
+    "sameSize": true,
+    "exactPages": 2,
+    "pixelIdentical": true,
+    "exact": true,
+    "differentPixels": 0,
+    "changedPct": 0.0,
+    "meanAbsError": 0.0,
+    "maxError": 0
+  },
+  "mediaBoxesPt": [
+    [
+      0.0,
+      0.0,
+      480.0,
+      360.0
+    ],
+    [
+      0.0,
+      0.0,
+      360.0,
+      480.0
+    ]
+  ],
+  "sampleDPI": 144,
+  "channelTolerance": 4,
+  "samples": [
+    {
+      "page": 1,
+      "content": "red.avif",
+      "positionCSSPx": [
+        120,
+        160
+      ],
+      "expectedRGB": [
+        222,
+        32,
+        55
+      ],
+      "renderedRGB": [
+        223,
+        32,
+        55
+      ]
+    },
+    {
+      "page": 1,
+      "content": "green.webp",
+      "positionCSSPx": [
+        300,
+        160
+      ],
+      "expectedRGB": [
+        27,
+        171,
+        85
+      ],
+      "renderedRGB": [
+        28,
+        171,
+        86
+      ]
+    },
+    {
+      "page": 1,
+      "content": "blue.png",
+      "positionCSSPx": [
+        480,
+        160
+      ],
+      "expectedRGB": [
+        31,
+        83,
+        212
+      ],
+      "renderedRGB": [
+        31,
+        83,
+        212
+      ]
+    },
+    {
+      "page": 1,
+      "content": "gold.jpg",
+      "positionCSSPx": [
+        120,
+        300
+      ],
+      "expectedRGB": [
+        239,
+        175,
+        22
+      ],
+      "renderedRGB": [
+        239,
+        176,
+        23
+      ]
+    },
+    {
+      "page": 1,
+      "content": "pink.gif",
+      "positionCSSPx": [
+        300,
+        300
+      ],
+      "expectedRGB": [
+        201,
+        48,
+        142
+      ],
+      "renderedRGB": [
+        201,
+        48,
+        142
+      ]
+    },
+    {
+      "page": 1,
+      "content": "cyan.bmp",
+      "positionCSSPx": [
+        480,
+        300
+      ],
+      "expectedRGB": [
+        27,
+        177,
+        194
+      ],
+      "renderedRGB": [
+        27,
+        177,
+        194
+      ]
+    },
+    {
+      "page": 2,
+      "content": "Alpha PNG in a shadow tree",
+      "positionCSSPx": [
+        160,
+        164
+      ],
+      "expectedRGB": [
+        246,
+        152,
+        132
+      ],
+      "renderedRGB": [
+        245,
+        151,
+        131
+      ]
+    },
+    {
+      "page": 2,
+      "content": "Canvas",
+      "positionCSSPx": [
+        160,
+        316
+      ],
+      "expectedRGB": [
+        68,
+        41,
+        149
+      ],
+      "renderedRGB": [
+        68,
+        41,
+        149
+      ]
+    }
+  ],
+  "tabs": {
+    "browser": "Chrome/160.0.8195.19",
+    "screenWidths": [
+      96,
+      96,
+      96,
+      96
+    ],
+    "printWidths": [
+      [
+        900,
+        900
+      ],
+      [
+        900,
+        900
+      ],
+      [
+        900,
+        900
+      ],
+      [
+        900,
+        900
+      ]
+    ],
+    "brokenPrintImageRejected": true,
+    "recoveryWidth": 900
+  }
+}

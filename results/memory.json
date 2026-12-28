@@ -1,0 +1,297 @@
+{
+  "method": "Sum of sampled resident bytes for each process and its descendants. Shared pages can count more than once. Short peaks can be missed. Independent of latency trials.",
+  "pauseMs": 2,
+  "cases": {
+    "mixed-1": {
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "medianPeakBytes": {
+        "presspdf": 4997120,
+        "bloodpdf": 9699328,
+        "chrome": 621019136,
+        "press": 628801536,
+        "native": 64536576,
+        "auto": 65601536
+      },
+      "trials": {
+        "presspdf": [
+          {
+            "sampledPeakBytes": 4997120,
+            "processesAtPeak": 1,
+            "samples": 6
+          },
+          {
+            "sampledPeakBytes": 4833280,
+            "processesAtPeak": 1,
+            "samples": 6
+          },
+          {
+            "sampledPeakBytes": 5160960,
+            "processesAtPeak": 1,
+            "samples": 6
+          }
+        ],
+        "bloodpdf": [
+          {
+            "sampledPeakBytes": 9666560,
+            "processesAtPeak": 1,
+            "samples": 39
+          },
+          {
+            "sampledPeakBytes": 9699328,
+            "processesAtPeak": 1,
+            "samples": 38
+          },
+          {
+            "sampledPeakBytes": 10059776,
+            "processesAtPeak": 1,
+            "samples": 39
+          }
+        ],
+        "chrome": [
+          {
+            "sampledPeakBytes": 621871104,
+            "processesAtPeak": 6,
+            "samples": 237
+          },
+          {
+            "sampledPeakBytes": 621019136,
+            "processesAtPeak": 6,
+            "samples": 238
+          },
+          {
+            "sampledPeakBytes": 618004480,
+            "processesAtPeak": 6,
+            "samples": 239
+          }
+        ],
+        "press": [
+          {
+            "sampledPeakBytes": 628801536,
+            "processesAtPeak": 6,
+            "samples": 288
+          },
+          {
+            "sampledPeakBytes": 626802688,
+            "processesAtPeak": 6,
+            "samples": 293
+          },
+          {
+            "sampledPeakBytes": 629833728,
+            "processesAtPeak": 6,
+            "samples": 318
+          }
+        ],
+        "native": [
+          {
+            "sampledPeakBytes": 65159168,
+            "processesAtPeak": 2,
+            "samples": 15
+          },
+          {
+            "sampledPeakBytes": 64536576,
+            "processesAtPeak": 2,
+            "samples": 15
+          },
+          {
+            "sampledPeakBytes": 64389120,
+            "processesAtPeak": 2,
+            "samples": 15
+          }
+        ],
+        "auto": [
+          {
+            "sampledPeakBytes": 64782336,
+            "processesAtPeak": 2,
+            "samples": 15
+          },
+          {
+            "sampledPeakBytes": 68009984,
+            "processesAtPeak": 2,
+            "samples": 16
+          },
+          {
+            "sampledPeakBytes": 65601536,
+            "processesAtPeak": 2,
+            "samples": 15
+          }
+        ]
+      }
+    },
+    "archive-1": {
+      "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+      "medianPeakBytes": {
+        "presspdf": 5079040,
+        "bloodpdf": 8945664,
+        "chrome": 722976768
+      },
+      "trials": {
+        "presspdf": [
+          {
+            "sampledPeakBytes": 5046272,
+            "processesAtPeak": 1,
+            "samples": 3
+          },
+          {
+            "sampledPeakBytes": 5079040,
+            "processesAtPeak": 1,
+            "samples": 4
+          },
+          {
+            "sampledPeakBytes": 5603328,
+            "processesAtPeak": 1,
+            "samples": 2
+          }
+        ],
+        "bloodpdf": [
+          {
+            "sampledPeakBytes": 8945664,
+            "processesAtPeak": 1,
+            "samples": 38
+          },
+          {
+            "sampledPeakBytes": 10895360,
+            "processesAtPeak": 1,
+            "samples": 36
+          },
+          {
+            "sampledPeakBytes": 8945664,
+            "processesAtPeak": 1,
+            "samples": 39
+          }
+        ],
+        "chrome": [
+          {
+            "sampledPeakBytes": 721403904,
+            "processesAtPeak": 6,
+            "samples": 244
+          },
+          {
+            "sampledPeakBytes": 722976768,
+            "processesAtPeak": 6,
+            "samples": 239
+          },
+          {
+            "sampledPeakBytes": 726974464,
+            "processesAtPeak": 6,
+            "samples": 240
+          }
+        ]
+      }
+    },
+    "raster": {
+      "sha256": "f2742fd08eb3f6c293608ec428c935eac807c83e09ddb661cb070c64fff41e40",
+      "medianPeakBytes": {
+        "presspdf": 8650752,
+        "bloodpdf": 11141120,
+        "chrome": 662683648,
+        "press": 692240384,
+        "native": 82657280,
+        "auto": 84049920
+      },
+      "trials": {
+        "presspdf": [
+          {
+            "sampledPeakBytes": 8634368,
+            "processesAtPeak": 1,
+            "samples": 6
+          },
+          {
+            "sampledPeakBytes": 8699904,
+            "processesAtPeak": 1,
+            "samples": 6
+          },
+          {
+            "sampledPeakBytes": 8650752,
+            "processesAtPeak": 1,
+            "samples": 6
+          }
+        ],
+        "bloodpdf": [
+          {
+            "sampledPeakBytes": 11059200,
+            "processesAtPeak": 1,
+            "samples": 46
+          },
+          {
+            "sampledPeakBytes": 11141120,
+            "processesAtPeak": 1,
+            "samples": 45
+          },
+          {
+            "sampledPeakBytes": 14123008,
+            "processesAtPeak": 1,
+            "samples": 45
+          }
+        ],
+        "chrome": [
+          {
+            "sampledPeakBytes": 666173440,
+            "processesAtPeak": 6,
+            "samples": 103
+          },
+          {
+            "sampledPeakBytes": 662683648,
+            "processesAtPeak": 6,
+            "samples": 101
+          },
+          {
+            "sampledPeakBytes": 656605184,
+            "processesAtPeak": 6,
+            "samples": 101
+          }
+        ],
+        "press": [
+          {
+            "sampledPeakBytes": 693911552,
+            "processesAtPeak": 6,
+            "samples": 117
+          },
+          {
+            "sampledPeakBytes": 692240384,
+            "processesAtPeak": 6,
+            "samples": 114
+          },
+          {
+            "sampledPeakBytes": 688635904,
+            "processesAtPeak": 6,
+            "samples": 115
+          }
+        ],
+        "native": [
+          {
+            "sampledPeakBytes": 82296832,
+            "processesAtPeak": 2,
+            "samples": 11
+          },
+          {
+            "sampledPeakBytes": 82903040,
+            "processesAtPeak": 2,
+            "samples": 11
+          },
+          {
+            "sampledPeakBytes": 82657280,
+            "processesAtPeak": 2,
+            "samples": 11
+          }
+        ],
+        "auto": [
+          {
+            "sampledPeakBytes": 84934656,
+            "processesAtPeak": 2,
+            "samples": 12
+          },
+          {
+            "sampledPeakBytes": 83247104,
+            "processesAtPeak": 2,
+            "samples": 12
+          },
+          {
+            "sampledPeakBytes": 84049920,
+            "processesAtPeak": 2,
+            "samples": 12
+          }
+        ]
+      }
+    }
+  }
+}

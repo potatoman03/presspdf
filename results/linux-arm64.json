@@ -1,0 +1,31 @@
+{
+  "arch": "aarch64",
+  "sha256": "462e8b1fdab633a321aeb16ab13917155199f25b82c09ce9350b82c2748fd924",
+  "bytes": 3049216,
+  "examples": {
+    "files": 2,
+    "byteIdentical": 2,
+    "differenceChecks": []
+  },
+  "raster": {
+    "files": 96,
+    "byteIdentical": 96,
+    "differenceChecks": []
+  },
+  "embedded": {
+    "files": 24,
+    "byteIdentical": 24,
+    "differenceChecks": []
+  },
+  "public": {
+    "files": 24,
+    "byteIdentical": 24,
+    "differenceChecks": []
+  },
+  "mixed": {
+    "files": 500,
+    "byteIdentical": 500,
+    "archiveSha256": "c5602eb7472b4ffd03749332ef581f315eecbb1f0a9bd45375eda34d57f1ac8f",
+    "archiveIdentical": true
+  }
+}

@@ -1,0 +1,145 @@
+namespace presspdf
+
+// Adler-32 on the filtered rows. Each group contributes the plain byte sum
+// and a distance-weighted sum to the two running checksums, respectively.
+// Limiting the inner loop to 5504 bytes keeps the 32-bit reductions exact.
+fn png_checksum(data:[u8]) -> u32 {
+    let w0=std.simd.u8x16.from_array([64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,49])
+    let w1=std.simd.u8x16.from_array([48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33])
+    let w2=std.simd.u8x16.from_array([32,31,30,29,28,27,26,25,24,23,22,21,20,19,18,17])
+    let w3=std.simd.u8x16.from_array([16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1])
+    let one=std.simd.u8x16.splat(1)
+    let zero=std.simd.u32x4.splat(0)
+    let a:u32=1
+    let b:u32=0
+    let i:u64=0
+    while i+64<=data.len() {
+        let n=if data.len()-i>=5504 { 5504u64 } else { (data.len()-i)/64*64 }
+        let stop=i+n
+        let prefix=zero
+        let sum=zero
+        let score=zero
+        while i<stop {
+            let x=std.simd.u8x16.load(data,i)
+            let y=std.simd.u8x16.load(data,i+16)
+            let z=std.simd.u8x16.load(data,i+32)
+            let u=std.simd.u8x16.load(data,i+48)
+            prefix=prefix+sum
+            sum=std.simd.u8x16.udot(sum,x,one)
+            sum=std.simd.u8x16.udot(sum,y,one)
+            sum=std.simd.u8x16.udot(sum,z,one)
+            sum=std.simd.u8x16.udot(sum,u,one)
+            score=std.simd.u8x16.udot(score,x,w0)
+            score=std.simd.u8x16.udot(score,y,w1)
+            score=std.simd.u8x16.udot(score,z,w2)
+            score=std.simd.u8x16.udot(score,u,w3)
+            i+=64
+        }
+        b=(b+a*n.to_u32()+std.simd.u32x4.reduce_add(prefix)*64+std.simd.u32x4.reduce_add(score))%65521
+        a=(a+std.simd.u32x4.reduce_add(sum))%65521
+    }
+    while i<data.len() {
+        a+=data[i].to_u32()
+        b+=a
+        i+=1
+    }
+    (a%65521)|((b%65521)<<16)
+}
+
+fn scan_png(rows:[u8],n:u64,stride:u64) -> Vec<u8> fails { Unsupported } {
+    if rows.len()<8 || (rows[0]&15)!=8 || rows[0]>120 || (rows[1]&32)!=0 || word(rows,0)%31!=0 {
+        fail Unsupported {reason:"Invalid PNG zlib header"}
+    }
+    let window=1u64<<(8+(rows[0]>>4).to_u64())
+    let opts=std.compress.deflate.Options {max_out:n,size_hint:n}
+    let decoded:Vec<u8>=[]
+    let bytes=rows[2..rows.len()-4]
+    let z=std.compress.deflate.inflate_consumed_into(bytes,opts,window,mut decoded) ?? fail Unsupported {reason:"PNG inflate failed"}
+    if z.consumed!=bytes.len() || z.written!=n { fail Unsupported {reason:"Unexpected PNG scanline length"} }
+    if png_checksum(decoded.view_of())!=std.bytes.load_u32_be(rows,rows.len()-4) { fail Unsupported {reason:"Invalid PNG row checksum"} }
+    let i:u64=0
+    while i<n {
+        if decoded[i]>4 { fail Unsupported {reason:"Invalid PNG filter"} }
+        i+=stride
+    }
+    decoded
+}
+
+// PNG filters predict each component from the same component in adjacent
+// pixels (PNG §9). Deinterleave residuals and duplicate each row's filter
+// byte. Both streams then use PDF Predictor 15, including the alpha mask.
+fn extract_planes(rows:[u8],mut color:[u8],mut mask:[u8],w:u64,h:u64,channels:u64) {
+    let i:u64=0
+    let j:u64=0
+    let k:u64=0
+    for _ in 0..h {
+        color[j]=rows[i]
+        mask[k]=rows[i]
+        i+=1
+        j+=1
+        k+=1
+        let remaining=w
+        if channels==3 {
+            while remaining>=16 {
+                let a=std.simd.u8x16.load(rows,i)
+                let b=std.simd.u8x16.load(rows,i+16)
+                let c=std.simd.u8x16.load(rows,i+32)
+                let d=std.simd.u8x16.load(rows,i+48)
+                let p=std.simd.u8x16.swizzle(a,std.simd.u8x16.from_array([0,1,2,4,5,6,8,9,10,12,13,14,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(b,std.simd.u8x16.from_array([255,255,255,255,255,255,255,255,255,255,255,255,0,1,2,4]))
+                let q=std.simd.u8x16.swizzle(b,std.simd.u8x16.from_array([5,6,8,9,10,12,13,14,255,255,255,255,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(c,std.simd.u8x16.from_array([255,255,255,255,255,255,255,255,0,1,2,4,5,6,8,9]))
+                let r=std.simd.u8x16.swizzle(c,std.simd.u8x16.from_array([10,12,13,14,255,255,255,255,255,255,255,255,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(d,std.simd.u8x16.from_array([255,255,255,255,0,1,2,4,5,6,8,9,10,12,13,14]))
+                let alpha=std.simd.u8x16.swizzle(a,std.simd.u8x16.from_array([3,7,11,15,255,255,255,255,255,255,255,255,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(b,std.simd.u8x16.from_array([255,255,255,255,3,7,11,15,255,255,255,255,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(c,std.simd.u8x16.from_array([255,255,255,255,255,255,255,255,3,7,11,15,255,255,255,255])) |
+                    std.simd.u8x16.swizzle(d,std.simd.u8x16.from_array([255,255,255,255,255,255,255,255,255,255,255,255,3,7,11,15]))
+                std.simd.u8x16.store(p,mut color,j)
+                std.simd.u8x16.store(q,mut color,j+16)
+                std.simd.u8x16.store(r,mut color,j+32)
+                std.simd.u8x16.store(alpha,mut mask,k)
+                i+=64
+                j+=48
+                k+=16
+                remaining-=16
+            }
+        }
+        for _ in 0..remaining {
+            for _ in 0..channels {
+                color[j]=rows[i]
+                i+=1
+                j+=1
+            }
+            mask[k]=rows[i]
+            i+=1
+            k+=1
+        }
+    }
+}
+
+fn all_opaque(mask:[u8],width:u64) -> bool {
+    let pos:u64=0
+    while pos<mask.len() {
+        let filter=mask[pos]
+        let first=if pos==0 || filter==0 || filter==1 { 255u8 } else if filter==3 { 128u8 } else { 0u8 }
+        let rest=if filter==0 || pos==0 && filter==2 { 255u8 } else if pos==0 && filter==3 { 128u8 } else { 0u8 }
+        if mask[pos+1]!=first { return false }
+        for j in pos+2..pos+1+width {
+            if mask[j]!=rest { return false }
+        }
+        pos+=width+1
+    }
+    true
+}
+
+fn split_planes(rows:[u8],header:image.Header,channels:u64) -> Raster {
+    let w=header.w.to_u64()
+    let h=header.h.to_u64()
+    let color=Vec.filled((w*channels+1)*h,0u8)
+    let alpha=Vec.filled((w+1)*h,0u8)
+    extract_planes(rows,mut color.view_of_mut(),mut alpha.view_of_mut(),w,h,channels)
+    let bytes=std.compress.deflate.deflate_zlib_level(color.view_of(),1)
+    let mask:Vec<u8>=if all_opaque(alpha.view_of(),w) { [] } else { std.compress.deflate.deflate_zlib_level(alpha.view_of(),1) }
+    Raster {width:header.w,height:header.h,bytes,mask,gray:channels==1,predictor:true}
+}

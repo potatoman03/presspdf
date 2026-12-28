@@ -1,0 +1,265 @@
+namespace presspdf
+
+// TrueType sources stay in memory. No file or network access is needed to
+// register an author-provided face. Unsupported outlines go to Chromium.
+struct FontSource {
+    family:str
+    id:u64
+    bold:bool
+    italic:bool
+    url:str
+}
+
+@derive(std.Default)
+struct Fonts {
+    sources:Vec<FontSource>=[]
+    active:Vec<TrueType>=[]
+}
+
+struct TrueType {
+    family:u64
+    bold:bool
+    italic:bool
+    name:str
+    data:Vec<u8>
+    em:f64
+    ascent:f64
+    descent:f64
+    gap:f64
+    bbox:Vec<f64>
+    cmap:u64
+    length:u64
+    metrics:u64
+    nmetrics:u64
+    glyphs:u64
+    latin:Vec<u64>=[]
+    widths:Vec<f64>=[]
+    kern:Kern=Kern {}
+}
+
+fn word(b:[u8],at:u64) -> u64 { std.bytes.load_u16_be(b,at).to_u64() }
+fn dword(b:[u8],at:u64) -> u64 { std.bytes.load_u32_be(b,at).to_u64() }
+fn signed_unit(b:[u8],at:u64) -> f64 { std.bytes.load_i16_be(b,at).to_f64() }
+
+fn table_pos(b:[u8],key:str,minimum:u64,optional:bool=false) -> (u64,u64) fails { Unsupported } {
+    if b.len()<12 || dword(b,0)!=65536 { fail Unsupported {reason:"Expected a TrueType sfnt font"} }
+    let n=word(b,4)
+    if n>512 || 12+16*n>b.len() { fail Unsupported {reason:"Invalid TrueType table directory"} }
+    for i in 0..n {
+        let off=12+i*16
+        if std.bytes.eq(b[off..off+4],key) {
+            let p=dword(b,off+8)
+            let size=dword(b,off+12)
+            if size<minimum || p+size>b.len() { fail Unsupported {reason:"Invalid TrueType table length"} }
+            return (p,size)
+        }
+    }
+    if optional { return (0,0) }
+    fail Unsupported {reason:"Missing required font table: $key"}
+}
+
+fn charmap(b:[u8]) -> (u64,u64) fails { Unsupported } {
+    let (p,size)=table_pos(b,"cmap",4)?
+    let n=word(b,p+2)
+    if n>256 || 4+n*8>size { fail Unsupported {reason:"Invalid cmap directory"} }
+    let pos:u64=0
+    let length:u64=0
+    for i in 0..n {
+        let entry=p+4+i*8
+        let platform=word(b,entry)
+        let enc=word(b,entry+2)
+        if platform!=0 && !(platform==3 && (enc==1 || enc==10)) { continue }
+        let base=p+dword(b,entry+4)
+        if base+16>p+size { continue }
+        let fmt=word(b,base)
+        if fmt==12 {
+            let len=dword(b,base+4)
+            if base+len<=p+size && len>=16+12*dword(b,base+12) { return (base,len) }
+        } else if fmt==4 {
+            let len=word(b,base+2)
+            if base+len<=p+size && len>=16+4*word(b,base+6) {
+                pos=base
+                length=len
+            }
+        }
+    }
+    if pos==0 { fail Unsupported {reason:"TrueType font needs a Unicode character map"} }
+    (pos,length)
+}
+
+fn face_name(b:[u8]) -> str fails { Unsupported } {
+    let (p,len)=table_pos(b,"name",6)?
+    let count=word(b,p+2)
+    let start=p+word(b,p+4)
+    if count<=4096 && 6+12*count<=len {
+        for i in 0..count {
+            let pos=p+6+12*i
+            if word(b,pos+6)!=6 { continue }
+            let a=start+word(b,pos+10)
+            let end=a+word(b,pos+8)
+            if end>p+len || end-a>256 { continue }
+            let out=""
+            for j in a..end {
+                let c=b[j]
+                if c==45 || c==95 || c>=48 && c<=57 || c>=65 && c<=90 || c>=97 && c<=122 {
+                    std.text.push_scalar(mut out,c.to_u32())
+                }
+            }
+            if !out.is_empty() { return out }
+        }
+    }
+    fail Unsupported {reason:"Missing PostScript font name"}
+}
+
+fn read_ttf(move data:Vec<u8>,f:Face) -> TrueType fails { Unsupported } {
+    let b=data.view_of()
+    let (head,_)=table_pos(b,"head",54)?
+    let (hhea,_)=table_pos(b,"hhea",36)?
+    let (maxp,_)=table_pos(b,"maxp",6)?
+    let (os2,_)=table_pos(b,"OS/2",10)?
+    if (word(b,os2+8)&514)!=0 { fail Unsupported {reason:"The font disallows outline embedding"} }
+    let _=table_pos(b,"glyf",1)?
+    let _=table_pos(b,"loca",2)?
+    let em=word(b,head+18).to_f64()
+    let count=word(b,maxp+4)
+    let nmetrics=word(b,hhea+34)
+    if em<16.0 || em>16384.0 || nmetrics==0 || nmetrics>count { fail Unsupported {reason:"Invalid font metrics"} }
+    let (metrics,_)=table_pos(b,"hmtx",nmetrics*4)?
+    let (cmap,length)=charmap(b)?
+    let name=face_name(b)?
+    let bbox:Vec<f64>=[]
+    for i in 0..4 { bbox.push(signed_unit(b,head+36+2*i)) }
+    let ascent=signed_unit(b,hhea+4)
+    let descent=signed_unit(b,hhea+6)
+    let gap=signed_unit(b,hhea+8)
+    let kern=kern_data(b,count)?
+    let tt=TrueType {kern,family:f.family,bold:f.bold,italic:f.italic,name,em,ascent,descent,gap,bbox,cmap,length,metrics,nmetrics,glyphs:count,data}
+    let latin:Vec<u64>=Vec.with_capacity(256)
+    let widths:Vec<f64>=Vec.with_capacity(256)
+    for i in 0..256 {
+        let g=lookup_glyph(tt,i.to_u32())
+        latin.push(g)
+        widths.push(metric(tt,g))
+    }
+    tt.latin=move latin
+    tt.widths=move widths
+    tt
+}
+
+fn glyph(tt:TrueType,c:u32) -> u64 {
+    if c<256 { tt.latin[c.to_u64()] } else { lookup_glyph(tt,c) }
+}
+
+fn lookup_glyph(tt:TrueType,c:u32) -> u64 {
+    let u=c.to_u64()
+    let p=tt.cmap
+    let b=tt.data.view_of()
+    let lo:u64=0
+    if word(b,p)==12 {
+        let n=dword(b,p+12)
+        let hi=n
+        while lo<hi {
+            let mid=(lo+hi)/2
+            if dword(b,p+20+12*mid)<u { lo=mid+1 }
+            else { hi=mid }
+        }
+        if lo==n { return 0 }
+        let a=p+16+12*lo
+        let first=dword(b,a)
+        if first>u { return 0 }
+        return dword(b,a+8)+u-first
+    }
+    if u>65535 { return 0 }
+    let n=word(b,p+6)/2
+    let hi=n
+    while lo<hi {
+        let mid=(lo+hi)/2
+        if word(b,p+14+mid*2)<u { lo=mid+1 }
+        else { hi=mid }
+    }
+    if lo==n { return 0 }
+    let off=p+16+2*n+2*lo
+    let first=word(b,off)
+    if first>u { return 0 }
+    let delta=word(b,off+2*n)
+    let index=off+4*n
+    let offset=word(b,index)
+    if offset==0 { return (u+delta)&65535 }
+    let pos=index+offset+2*(u-first)
+    if pos+2>p+tt.length { return 0 }
+    let code=word(b,pos)
+    if code==0 { 0 } else { (code+delta)&65535 }
+}
+
+fn metric(tt:TrueType,g:u64) -> f64 {
+    let k=if g<tt.nmetrics { g } else { tt.nmetrics-1 }
+    word(tt.data.view_of(),tt.metrics+k*4).to_f64()/tt.em
+}
+
+fn register(mut fonts:Fonts,f:Face) -> u64 fails { Unsupported } {
+    if f.family==0 { return 0 }
+    for i in 0..fonts.active.len() {
+        let tt=fonts.active[i]
+        if tt.family==f.family && tt.bold==f.bold && tt.italic==f.italic { return 12+i }
+    }
+    if fonts.active.len()>=16 { fail Unsupported {reason:"Too many active fonts"} }
+    let data:Vec<u8>=[]
+    if f.family<=2 {
+        let index:u64=if f.family==1 { 0 } else { 3 }
+        if f.italic && (f.family==2 || f.bold) { fail Unsupported {reason:"No matching Plex italic face"} }
+        if f.bold { index+=1 }
+        if f.italic { index+=2 }
+        data=std.enc.base64_decode_vec(plex(index),.Standard) ?? fail Unsupported {reason:"Invalid built-in font"}
+    } else {
+        for src in fonts.sources {
+            if src.id==f.family && src.bold==f.bold && src.italic==f.italic {
+                data=std.enc.base64_decode_vec(src.url,.Standard) ?? fail Unsupported {reason:"Invalid data font"}
+                break
+            }
+        }
+        if data.is_empty() { fail Unsupported {reason:"No matching font variant"} }
+    }
+    let tt=read_ttf(move data,f)?
+    fonts.active.push(move tt)
+    11+fonts.active.len()
+}
+
+fn add_face(mut fonts:Fonts,body:str) fails { Unsupported } {
+    let family=""
+    let bold=false
+    let italic=false
+    let url=""
+    for d in declarations(body)? {
+        match d.key {
+            "font-family" => family=std.text.ascii_lower_str(d.value.trim_matches("\"'").clone()),
+            "font-weight" => {
+                if d.value=="bold" || d.value=="700" { bold=true }
+                else if d.value!="normal" && d.value!="400" { fail Unsupported {reason:"Unsupported font weight in @font-face"} }
+            },
+            "font-style" => {
+                if d.value=="italic" { italic=true }
+                else if d.value!="normal" { fail Unsupported {reason:"Unsupported face style"} }
+            },
+            "font-display" => {},
+            "src" => {
+                let stop=d.value.find(")") ?? d.value.len()
+                if !d.value.starts_with("url(") || stop<5 || stop==d.value.len() {
+                    fail Unsupported {reason:"Native fonts require embedded TrueType data URLs"}
+                }
+                let data=d.value[4..stop].trim().trim_matches("\"'")
+                let pos=data.find(",") ?? data.len()
+                if pos>=data.len() || !data.starts_with("data:") || !data[0..pos].ends_with(";base64") {
+                    fail Unsupported {reason:"Native fonts require embedded TrueType data URLs"}
+                }
+                url=data[pos+1..data.len()].clone()
+            },
+            _ => fail Unsupported {reason:"Unsupported @font-face descriptor"},
+        }
+    }
+    if family.is_empty() || url.is_empty() || fonts.sources.len()>=32 { fail Unsupported {reason:"Invalid or excessive font declarations"} }
+    let id=fonts.sources.len()+3
+    for source in fonts.sources {
+        if source.family==family { id=source.id }
+    }
+    fonts.sources.push(FontSource {family,id,bold,italic,url})
+}

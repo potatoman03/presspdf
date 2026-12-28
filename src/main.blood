@@ -1,0 +1,95 @@
+namespace presspdf
+
+@derive(std.Json)
+struct Job {
+    html: str
+    letter: bool
+    landscape: bool
+    margins: Vec<f64>
+}
+
+fn serve() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let chunk = std.bytes.Bytes.with_capacity(65536)
+    let line = std.bytes.Bytes.new()
+    while true {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)? == 0 { break }
+        let bytes = chunk.view_of()
+        let start: u64 = 0
+        while start<bytes.len() {
+            let end = std.bytes.find_byte(bytes,start,bytes.len(),10)
+            if line.len()+end-start>16777216 { return 2 }
+            line.push_bytes(bytes[start..end])
+            if end==bytes.len() { break }
+            let job = std.json.decode_bytes<Job>(line.view_of())?
+            let pdf = try { render(job)? } catch {
+                Unsupported {reason} => {
+                    std.sys.Stdio.write_out("!")?
+                    if reason.len()>4096 { std.sys.Stdio.write_out("Unsupported input (diagnostic too long)")? }
+                    else { std.sys.Stdio.write_out(reason.replace("\n"," ").replace("\r"," "))? }
+                    std.sys.Stdio.write_out("\n")?
+                    line.clear()
+                    start = end+1
+                    continue
+                }
+            }
+            std.sys.Stdio.write_out("${pdf.len()}\n")?
+            std.sys.Stdio.write_out(pdf)?
+            line.clear()
+            start = end+1
+        }
+    }
+    if line.is_empty() { 0 } else { 2 }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "--worker" { return serve()? }
+        if args.len()==1 && args[0]=="--version" {
+            std.sys.Stdio.write_out("PressPDF 0.3.0\n")?
+            return 0
+        }
+        if args.len()==3 && args[0]=="render" {
+            let pdf=try { render_local(args[1])? } catch {
+                Unsupported {reason} => {
+                    std.sys.Stdio.eprintln(reason)
+                    return 2
+                }
+            }
+            if args[2]=="-" {
+                std.sys.Stdio.write_out(pdf)?
+                return 0
+            }
+            let error=save_new(args[2],pdf.view_of())
+            if error.is_empty() { return 0 }
+            std.sys.Stdio.eprintln(error)
+            return 2
+        }
+        if args.len()>=3 && (args[0]=="batch" || args[0]=="archive") {
+            let local=args[1]=="--local"
+            let i=if local { 2u64 } else { 1u64 }
+            if args.len()==i+2 || args.len()==i+3 {
+                let workers=if args.len()==i+3 { std.num.parse_u64(args[i+2]) ?? 0 } else { 4u64 }
+                return batch(args[i],args[i+1],workers,args[0]=="archive",local)?
+            }
+        }
+        if !args.is_empty() {
+            std.sys.Stdio.eprintln("Usage: presspdf < input.html > output.pdf")
+            std.sys.Stdio.eprintln("       presspdf render input.html new-output.pdf")
+            std.sys.Stdio.eprintln("       presspdf batch [--local] input-dir new-output-dir [workers]")
+            std.sys.Stdio.eprintln("       presspdf archive [--local] input-dir new-output.zip [workers]")
+            if args.len()==1 && (args[0]=="--help" || args[0]=="-h") { return 0 }
+            return 2
+        }
+        let html = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+        let pdf = try { render(Job { html, letter: false, landscape: false, margins: [0.0,0.0,0.0,0.0] })? } catch {
+            Unsupported {reason} => {
+                std.sys.Stdio.eprintln(reason)
+                return 2
+            }
+        }
+        std.sys.Stdio.write_out(pdf)?
+        0
+    }
+}

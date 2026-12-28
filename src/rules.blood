@@ -1,0 +1,120 @@
+namespace presspdf
+
+// Index the rightmost compound selector. Every bit maps to the original
+// cascade order. Collisions only cause extra full selector checks.
+struct RuleIndex {
+    masks:Vec<u64>=[]
+    blocks:u64=0
+    has_classes:bool=false
+}
+
+fn key_for(token:str) -> u64 {
+    let n=token.len()
+    (token.byte(0).to_u64()*31+token.byte(n-1).to_u64()*3+n*7)&63
+}
+
+fn index_rules(rules:Vec<Rule>) -> RuleIndex {
+    if rules.len()<6 { return RuleIndex {} }
+    let blocks=(rules.len()+63)/64
+    let map=RuleIndex {blocks,masks:Vec.filled(blocks*129,0u64)}
+    for k in 0..rules.len() {
+        let tail=rules[k].parts[rules[k].parts.len()-1]
+        let key=0u64
+        if !tail.tag.is_empty() { key=1+key_for(tail.tag) }
+        else if !tail.cls.is_empty() {
+            key=65+key_for(tail.cls)
+            map.has_classes=true
+        }
+        let at=key*blocks+k/64
+        map.masks[at]|=1u64<<(k%64)
+    }
+    map
+}
+
+fn matching_rules(mut hits:Vec<u64>,index:RuleIndex,rules:Vec<Rule>,nodes:Vec<Node>,id:u64) {
+    hits.clear()
+    if index.blocks==0 {
+        for k in 0..rules.len() {
+            if selector_matches(nodes,id,rules[k].parts) { hits.push(k) }
+        }
+        return
+    }
+    let start=(1+key_for(nodes[id].tag))*index.blocks
+    let cls=nodes[id].cls
+    for b in 0..index.blocks {
+        let mask=index.masks[b]|index.masks[start+b]
+        if index.has_classes && !cls.is_empty() {
+            let pos=skip_space(cls,0)
+            while pos<cls.len() {
+                let i=pos
+                while pos<cls.len() && !whitespace(cls.byte(pos)) { pos+=1 }
+                let key=65+key_for(cls[i..pos])
+                mask|=index.masks[key*index.blocks+b]
+                pos=skip_space(cls,pos)
+            }
+        }
+        while mask!=0 {
+            let k=b*64+std.u64.trailing_zeros(mask)
+            if selector_matches(nodes,id,rules[k].parts) { hits.push(k) }
+            mask=mask&(mask-1)
+        }
+    }
+}
+
+// CSS counts siblings starting at one. For An+B, n must be nonnegative.
+@derive(Copy)
+struct Nth { step:i64=0, offset:i64=0, reverse:bool=false }
+
+fn nth_integer(s:str) -> i64 fails { Unsupported } {
+    let arg=if s.starts_with("+") { s[1..s.len()] } else { s }
+    let n=std.num.parse_i64(arg) ?? fail Unsupported {reason:"Unsupported sibling formula"}
+    if n< -2147483647 || n>2147483647 { fail Unsupported {reason:"Sibling index too large"} }
+    n
+}
+
+fn parse_nth(name:str) -> Nth fails { Unsupported } {
+    let reverse=name.starts_with("nth-last-child(")
+    let from=if reverse { 15u64 } else { 10u64 }
+    if !name.ends_with(")") || name.len()<=from+1 { fail Unsupported {reason:"Expected sibling formula"} }
+    let arg=name[from..name.len()-1]
+    let nth=Nth {reverse}
+    let n=arg.find("n") ?? arg.len()
+    if n==arg.len() {
+        nth.offset=nth_integer(arg)?
+    } else {
+        nth.step=match arg[0..n] {
+            ""|"+" => 1i64,
+            "-" => -1i64,
+            _ => nth_integer(arg[0..n])?,
+        }
+        if n+1<arg.len() {
+            if arg.byte(n+1)!=43 && arg.byte(n+1)!=45 { fail Unsupported {reason:"Expected sibling offset"} }
+            nth.offset=nth_integer(arg[n+1..arg.len()])?
+        }
+    }
+    nth
+}
+
+fn nth_match(place:u64,count:u64,nth:Nth) -> bool {
+    let k=if nth.reverse { count+1-place } else { place }
+    let delta=k.to_i64()-nth.offset
+    if nth.step==0 { return delta==0 }
+    (delta==0 || (delta>0)==(nth.step>0)) && delta%nth.step==0
+}
+
+fn selector_tokens(raw:str) -> str fails { Unsupported } {
+    if !raw.contains("(") { return raw.replace(">"," > ") }
+    let out=""
+    let expr=false
+    for i in 0..raw.len() {
+        let c=raw.byte(i)
+        if c==40 { expr=true }
+        if c==41 { expr=false }
+        if expr && whitespace(c) { continue }
+        if c>=128 { fail Unsupported {reason:"Non-ASCII functional selector"} }
+        if c==62 { out.push(" > ") }
+        else { std.text.push_scalar(mut out,c.to_u32()) }
+    }
+    if expr { fail Unsupported {reason:"Unclosed selector"} }
+    out
+}

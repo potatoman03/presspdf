@@ -1,0 +1,59 @@
+{
+  "dpi": 192,
+  "documents": {
+    "atlas": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 2,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "field-report": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "ticket": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    }
+  }
+}

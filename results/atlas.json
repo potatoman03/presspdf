@@ -1,0 +1,229 @@
+{
+  "driverHashes": {
+    "press.mjs": "fb9d08705daa8c4d7ebc582e32bc141296e29aafba5614770ae1169371a98882",
+    "native.mjs": "4660f1a25265c044eb2b19c60859d68dbe7ad839ec68aeb42e753a6c7e568b9f",
+    "auto.mjs": "5222093bcffb8ea4d0fc0fab255c0f67ba4eefe09cb5ee07bc10f3e18fcd2c8b",
+    "output.mjs": "a41927a982087f20171e21635ab446d5d3fe75dbc8c60e82791c5855e4ec6d35",
+    "bench/browser.mjs": "3dd34463e2dad3087bb2a99d23c4ff57f19af57e4471eb05ea60c1a1479b65db",
+    "bench/stored-zip.mjs": "00d4f92260d3deb967e500ad2ad51bcc639a417ae866d438f1d23ec740852a7d",
+    "bench/run.py": "8db67add26f0f351a628a92d57a4fcbf52e06b18dbb2f93bb62ca4d6d634d757",
+    "bench/baseline.blood.in": "05a45ba855b59a1f5a0843921a3f3ba170885e2de89d29cd60ae6af49b2db916",
+    "package-lock.json": "dcd12e7690cb5ac10f4016357b13ad1561c38fe96d6f11fd9adf52475fb5a5a3"
+  },
+  "loadAverage1mBeforeRounds": [
+    3.13,
+    3.13,
+    3.13,
+    3.52,
+    3.52,
+    3.52,
+    3.52,
+    3.64,
+    3.64,
+    3.64,
+    3.64,
+    4.31
+  ],
+  "corpus": "atlas",
+  "archive": false,
+  "documents": 1,
+  "htmlBytes": 4469,
+  "sha256": "5647089b26df4fe7a3f0f7e12c1f1d29c057621206a62f483766666ed93476c4",
+  "rounds": 12,
+  "workers": 1,
+  "order": [
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ],
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ],
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ],
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ]
+  ],
+  "freshPages": false,
+  "autoRoutes": [
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    },
+    {
+      "native": 0,
+      "chromium": 1
+    }
+  ],
+  "pdfBytesLastRound": {
+    "chrome": 113462,
+    "press": 113462,
+    "auto": 113462
+  },
+  "timesMs": {
+    "chrome": [
+      378.815,
+      384.822,
+      386.079,
+      384.629,
+      392.871,
+      383.525,
+      388.454,
+      399.471,
+      390.058,
+      398.228,
+      387.654,
+      376.367
+    ],
+    "press": [
+      382.947,
+      391.278,
+      387.978,
+      389.951,
+      381.187,
+      398.353,
+      396.728,
+      392.021,
+      395.066,
+      386.304,
+      389.042,
+      390.059
+    ],
+    "auto": [
+      389.377,
+      391.14,
+      389.989,
+      390.244,
+      389.766,
+      412.365,
+      391.789,
+      396.248,
+      384.575,
+      391.213,
+      393.575,
+      393.66
+    ]
+  },
+  "mediansMs": {
+    "chrome": 386.8665,
+    "press": 390.005,
+    "auto": 391.17650000000003
+  },
+  "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M5 Pro",
+  "node": "v25.9.0",
+  "blood": "blood 0.0.25 (store vintage #e480e909)",
+  "nativeBytes": 3178389,
+  "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+  "bloodpdfSha256": null,
+  "puppeteer": "26.3.0",
+  "chromium": "HeadlessChrome/160.0.8195.19",
+  "fileNavigation": true,
+  "readySelector": "[data-ready=yes]",
+  "assetBytes": 583525,
+  "presspdfBuild": {
+    "compiler": "blood",
+    "flags": [
+      "build",
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "full"
+    ],
+    "profile": {
+      "documents": 9000,
+      "seed": 5819302
+    },
+    "binary": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5"
+  }
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "presspdf"
+    version: "0.3.0"
+    entry: "presspdf.main"
+    caps: [.Stdio, .Env, .Fs, .Scheduler]
+    deps: [Dep { name: "image", source: .Blood }, Dep { name: "html", source: .Blood }, Dep { name: "svg", source: .Blood }]
+}

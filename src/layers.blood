@@ -1,0 +1,160 @@
+namespace presspdf
+
+struct Layer {
+    content:str
+    bounds:str
+    mask:u64=0
+}
+
+fn transform_box(mut out:str,raw:str,w:f64,h:f64) fails { Unsupported } {
+    for op in raw.split(")") {
+        if op.trim().is_empty() { continue }
+        let pair=op.trim().split("(")
+        if pair.len()!=2 { fail Unsupported {reason:"Invalid CSS transform"} }
+        let kind=pair[0].trim()
+        let v=pair[1].trim()
+        if kind=="rotate" && v.ends_with("deg") {
+            let angle=v[0..v.len()-3]
+            svg_transform(mut out,"rotate($angle)")?
+        } else if kind=="scale" || kind=="matrix" { svg_transform(mut out,"$op)")? }
+        else if kind=="translate" || kind=="translateX" || kind=="translateY" {
+            let parts=v.replace(","," ").split_whitespace()
+            if parts.is_empty() || parts.len()>2 { fail Unsupported {reason:"Invalid translation"} }
+            let a=dimension(parts[0],12.0)?
+            let dx=if kind=="translateY" { 0.0 } else { resolve(a,w,0.0) }
+            let dy=if kind=="translateY" { resolve(a,h,0.0) }
+                else if parts.len()==2 { resolve(dimension(parts[1],12.0)?,h,0.0) } else { 0.0 }
+            translate(mut out,dx,dy)
+        } else { fail Unsupported {reason:"Unsupported CSS transformation"} }
+    }
+}
+
+fn soft_shadow(mut scene:Scene,id:u64,s:Style,x:f64,y:f64,w:f64,h:f64) fails { Unsupported } {
+    let params=s.shadow.split_whitespace()
+    if params.len()<3 || s.shadow.contains("inset") { fail Unsupported {reason:"Unsupported box shadow"} }
+    let dx=length(params[0],s.face.size)?
+    let dy=length(params[1],s.face.size)?
+    let blur=if params.len()>3 { length(params[2],s.face.size)? } else { 0.0 }
+    let raw=std.text.join(params.slice(if params.len()>3 { 3 } else { 2 },params.len())," ")
+    let .Some(col)=svg.parse_color(raw,svg.Span {start:0,end:raw.len()}) else { fail Unsupported {reason:"Unsupported shadow color"} }
+    if blur<0.0 || blur>256.0 { fail Unsupported {reason:"Invalid shadow blur"} }
+    let alpha=col.a.to_f64()/255.0
+    let ink=(col.r.to_u64()<<16)|(col.g.to_u64()<<8)|col.b.to_u64()
+    let ops="q\n"
+    let pad=blur*2.0+dx.abs()+dy.abs()+1.0
+    quad(mut ops,x-pad,y-pad,w+2.0*pad,h+2.0*pad," re\n")
+    styled_outline(mut ops,s,x,y,w,h,0.0)
+    ops.push("W* n\n")
+    paint(mut ops,ink)
+    let steps=if blur==0.0 { 1u64 } else { 25u64 }
+    // Approximate a blurred silhouette with nested translucent rounded paths.
+    let accumulated=0.0
+    for k in 0..steps {
+        let u=if steps==1 { 0.0 } else { 3.0-k.to_f64()*6.0/(steps-1).to_f64() }
+        let expand=u*blur*0.5
+        if w+2.0*expand<=0.0 || h+2.0*expand<=0.0 { break }
+        let target=if steps==1 { alpha } else { alpha/(1.0+std.f64.exp(1.702*u)) }
+        let opacity=(target-accumulated)/(1.0-accumulated)
+        accumulated=target
+        scene.states.push("/S$id.$k << /Type /ExtGState /ca ")
+        decimal(mut scene.states,opacity)
+        scene.states.push(" >> ")
+        ops.push("/S$id.$k gs\n")
+        outline(mut ops,x+dx-expand,y+dy-expand,w+expand*2.0,h+expand*2.0,larger(s.radius+expand,0.0))
+        ops.push("f\n")
+    }
+    ops.push("Q\n")
+    scene.shadows.insert(id,move ops)
+}
+
+fn paint_mark(mut out:str,a:Mark,scene:Scene,nodes:Vec<Node>,origin:f64=0.0) fails { Unsupported } {
+    match a.kind {
+        .Widget => draw_control(mut out,a,nodes)?,
+        .Divider => edge_stroke(mut out,nodes[a.id].style.rule,a.x,a.y,a.w,a.h),
+        .Bullet => {
+            let face=nodes[a.id].style.face
+            let radius=face.size*0.15
+            begin_ink(mut out,face.ink)
+            paint(mut out,face.ink)
+            outline(mut out,a.x+a.w*0.5-radius,a.y+a.h*0.5-radius,radius*2.0,radius*2.0,radius)
+            out.push("f\n")
+            end_ink(mut out,face.ink)
+        },
+        .Text => draw_run(mut out,a,nodes[a.id].style,scene.fonts,origin)?,
+        .Picture|.Vector => draw_image(mut out,a,scene,nodes)?,
+        .Restore => out.push("Q\n"),
+        .Box => {
+            let style=nodes[a.id].style
+            if a.link!=0 {
+                let i=a.link
+                out.push("q /Z$i gs /X$i Do Q\n")
+                return
+            }
+            if group_box(style) { out.push("q\n") }
+            if !style.transform_ops.is_empty() {
+                let x=a.x+a.w*0.5
+                let y=a.y+a.h*0.5
+                translate(mut out,x,y)
+                transform_box(mut out,style.transform_ops,a.w,a.h)?
+                translate(mut out,-x,-y)
+            }
+            if !style.shadow.is_empty() {
+                let shadow=scene.shadows.get(a.id) ?? fail Unsupported {reason:"Missing shadow"}
+                out.push(shadow)
+            }
+            let x=paint_pixel(a.x)
+            let y=paint_pixel(a.y+origin)-origin
+            let width=paint_pixel(a.x+a.w)-x
+            let height=paint_pixel(a.y+a.h+origin)-origin-y
+            if width>0.0 && height>0.0 { box(mut out,style,x,y,width,height,a.value) }
+            if style.clip {
+                styled_outline(mut out,style,a.x,a.y,a.w,a.h,0.0)
+                out.push("W n\n")
+            }
+        },
+    }
+}
+
+// Form XObjects apply opacity once to the composited group. Evaluating back
+// to front lets each enclosing form reference its already completed children.
+fn prepare_layers(mut scene:Scene,nodes:Vec<Node>) fails { Unsupported } {
+    let i=scene.marks.len()
+    while i>0 {
+        i-=1
+        if scene.marks[i].kind!=.Box { continue }
+        let id=scene.marks[i].id
+        let alpha=nodes[id].style.opacity
+        if alpha==1.0 { continue }
+        let end=scene.marks[i].image+i
+        let ops=""
+        let j=i
+        while j<=end {
+            let a=scene.marks[j]
+            if (a.kind==.Text || a.kind==.Picture || a.kind==.Vector) && a.link!=0 { fail Unsupported {reason:"Link inside an opacity layer"} }
+            paint_mark(mut ops,a,scene,nodes)?
+            if a.kind==.Box && a.link!=0 { j+=a.image }
+            j+=1
+        }
+        let bounds=""
+        let a=scene.marks[i]
+        let pad=larger(a.h,a.w)+512.0
+        quad(mut bounds,a.x-pad,a.y-pad,a.x+a.w+pad,a.y+a.h+pad,"")
+        scene.forms.push(Layer {content:move ops,bounds})
+        let refnum=scene.forms.len()
+        scene.marks[i].link=refnum
+        scene.states.push("/Z$refnum << /Type /ExtGState /ca ")
+        decimal(mut scene.states,alpha)
+        scene.states.push(" /CA ")
+        decimal(mut scene.states,alpha)
+        scene.states.push(" >> ")
+    }
+}
+
+fn emit_form(mut file:Pdf,layer:Layer) {
+    begin(mut file)
+    let size=layer.content.len()
+    let bounds=layer.bounds
+    file.out.push_str("<< /Type /XObject /Subtype /Form /BBox [$bounds] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources 3 0 R /Length $size >>\nstream\n")
+    file.out.push_str(layer.content)
+    file.out.push_str("\nendstream\nendobj\n")
+}

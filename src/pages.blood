@@ -1,0 +1,432 @@
+namespace presspdf
+
+@derive(Copy)
+struct Paper {
+    first_top:f64
+    first_bottom:f64
+    width: f64
+    height: f64
+    area: f64
+    span: f64
+    first_area:f64
+    margin: Edges
+}
+
+fn css_pixel(pt:f64) -> f64 {
+    if pt<=0.0 { return 0.0 }
+    (pt/0.75+0.5).to_u64().to_f64()*0.75
+}
+
+fn paint_pixel(pt:f64) -> f64 {
+    std.f64.floor(pt/0.75+0.5)*0.75
+}
+
+fn content_width(p:Paper) -> f64 { p.span }
+
+// Printable bounds use whole CSS pixels. Round standard stock to
+// thousandths of an inch before converting the available content area.
+fn print_span(size:f64,a:f64,b:f64) -> f64 {
+    let stock=if size==595.275590551 || size==841.889763780 { std.f64.round(size/0.072)*0.072 } else { size }
+    std.f64.ceil((stock-a-b)/0.75-0.0000001)*0.75
+}
+
+// The PDF print surface uses integral points, then a 300 dpi device
+// grid with float coordinates. Keep this conversion out of CSS layout.
+fn printed_extent(pt:f64,fixed:bool) -> f64 {
+    let points=if fixed { std.f64.round(pt) } else { std.f64.ceil(pt) }
+    let units=std.f32.round(points.to_f32()*(300.0f32/72.0f32))
+    (units*0.24f32).to_f64()
+}
+
+fn paper(tree:Tree,job:Job) -> Paper fails { Unsupported } {
+    let width=tree.viewport
+    let height=tree.viewport_h
+    if job.margins.len()!=4 { fail Unsupported {reason:"Expected four margins"} }
+    let m=if tree.css_margin { tree.paper } else {
+        Edges {top:job.margins[0],right:job.margins[1],bottom:job.margins[2],left:job.margins[3]}
+    }
+    if m.top<0.0 || m.left<0.0 || m.right<0.0 || m.bottom<0.0 ||
+        width-m.left-m.right<1.0 || height-m.top-m.bottom<1.0 || width>14400.0 || height>14400.0 {
+        fail Unsupported {reason:"Invalid paper size or margins"}
+    }
+    let top=if tree.first_top>=0.0 { tree.first_top } else { m.top }
+    let bottom=if tree.first_bottom>=0.0 { tree.first_bottom } else { m.bottom }
+    if top+bottom>=height { fail Unsupported {reason:"Invalid first page margins"} }
+    let edges=Edges {top:css_pixel(m.top),bottom:css_pixel(m.bottom),left:css_pixel(m.left),right:css_pixel(m.right)}
+    if css_pixel(width)-edges.left-edges.right<0.75 || css_pixel(height)-edges.top-edges.bottom<0.75 ||
+        css_pixel(height)-css_pixel(top)-css_pixel(bottom)<0.75 { fail Unsupported {reason:"Margins leave no printable pixels"} }
+    let area=print_span(height,m.top,m.bottom)
+    let first_area=print_span(height,top,bottom)
+    let span=print_span(width,m.left,m.right)
+    Paper {width:printed_extent(width,tree.css_stock),height:printed_extent(height,tree.css_stock),
+           area,span,first_area,margin:edges,first_top:css_pixel(top),first_bottom:css_pixel(bottom)}
+}
+
+fn paper_at(p:Paper,i:u64) -> Paper {
+    if i!=0 { return p }
+    let first=p
+    first.margin.top=p.first_top
+    first.margin.bottom=p.first_bottom
+    first.area=p.first_area
+    first
+}
+
+@derive(Copy)
+struct Slice {
+    start:f64
+    end:f64
+    header:u64
+    footer:u64
+    offset:f64
+}
+
+fn paginate(scene:Scene,p:Paper) -> Vec<Slice> fails { Unsupported } {
+    let end=0.0
+    for a in scene.marks {
+        if a.kind==.Restore { continue }
+        if a.kind!=.Box && (a.x< -0.01 || a.x+a.w>content_width(p)+0.1 || a.y< -0.01 || a.h>p.area+0.001) {
+            fail Unsupported {reason:"An element would be clipped by the paper"}
+        }
+        end=larger(end,a.y+a.h)
+    }
+    let slices:Vec<Slice>=[]
+    let keep:Vec<Band>=[]
+    let pos:u64=0
+    while pos<scene.keep.len() {
+        let first=pos
+        let low=scene.keep[pos].start
+        let high=scene.keep[pos].end
+        while pos<scene.keep.len() && (pos-first<64 || end<3.0*p.area) {
+            low=smaller(low,scene.keep[pos].start)
+            high=larger(high,scene.keep[pos].end)
+            pos+=1
+        }
+        keep.push(Band {first,last:pos,low,high})
+    }
+    let start=0.0
+    while start<end-0.0001 || slices.is_empty() {
+        if slices.len()>=4096 { fail Unsupported {reason:"Page limit exceeded"} }
+        let page=paper_at(p,slices.len())
+        let header=scene.headers.len()
+        let offset=0.0
+        for j in 0..scene.headers.len() {
+            let head=scene.headers[j]
+            if start>=head.body-0.001 && start<head.end-0.001 {
+                header=j
+                offset=head.body-head.y
+                break
+            }
+        }
+        if offset>=page.area { fail Unsupported {reason:"Table header too tall to repeat"} }
+        let stop=start+page.area-offset
+        for b in scene.breaks {
+            if b>start+0.001 && b<stop { stop=b }
+        }
+        let footer=scene.footers.len()
+        for j in 0..scene.footers.len() {
+            let foot=scene.footers[j]
+            if start<foot.body-0.001 && foot.y<stop-0.001 && stop<foot.end-0.001 {
+                let space=foot.end-foot.body
+                if space>=stop-start || stop-space<=foot.y { fail Unsupported {reason:"Table footer too large to repeat"} }
+                stop-=space
+                footer=j
+                break
+            }
+        }
+        if stop<end-0.0001 {
+            let moved=true
+            while moved {
+                moved=false
+                for band in keep {
+                    if band.high<=stop+0.001 || band.low>=stop-0.001 { continue }
+                    for j in band.first..band.last {
+                        let r=scene.keep[j]
+                        if r.start>start+0.001 && r.start<stop-0.001 && r.end>stop+0.001 && r.end-r.start<=p.area+0.001 {
+                            stop=r.start
+                            moved=true
+                        }
+                    }
+                }
+            }
+        }
+        if footer<scene.footers.len() && stop<=scene.footers[footer].y+0.001 { footer=scene.footers.len() }
+        slices.push(Slice {start,end:stop,header,footer,offset})
+        start=stop
+    }
+    slices
+}
+
+fn font_id(f:Face) -> u64 {
+    if f.resource>=12 { return f.resource }
+    let idx:u64=0
+    if f.mono { idx+=4 } else if f.serif { idx+=8 }
+    if f.italic { idx+=2 }
+    if f.bold { idx+=1 }
+    idx
+}
+
+fn text_op(mut out:str,value:str,x:f64,baseline:f64,f:Face,fonts:Fonts) fails { Unsupported } {
+    let id=font_id(f)
+    begin_ink(mut out,f.ink)
+    paint(mut out,f.ink)
+    out.push("BT /F$id ")
+    decimal(mut out,f.size)
+    out.push(" Tf ")
+    decimal(mut out,f.spacing)
+    out.push(" Tc 1 0 0 -1 ")
+    pair(mut out,x,baseline," Tm ")
+    if id<12 {
+        out.push("(")
+        glyphs(mut out,value)?
+        out.push(") Tj")
+    } else { encoded_text(mut out,value,fonts.active[id-12],f.kern)? }
+    out.push(" ET\n")
+    end_ink(mut out,f.ink)
+}
+    
+fn draw_run(mut out:str,a:Mark,s:Style,fonts:Fonts,origin:f64=0.0) fails { Unsupported } {
+    let f=s.face
+    let middle=if a.baseline!=0.0 { a.baseline } else { ascent(f,fonts) }
+    let baseline=a.y+a.h*0.5+middle-f.lift
+    if s.display==.Inline && s.alignment_set {
+        if s.valign==0 { baseline=a.y+f.size*0.9 }
+        if s.valign==1 { baseline=a.y+a.h*0.5+ascent(f,fonts) }
+        if s.valign==2 { baseline=a.y+a.h-f.size*0.2 }
+    }
+    baseline=paint_pixel(baseline+origin)-origin
+    if s.display==.Inline && decoration(s) {
+        box(mut out,s,a.x-s.pad.left-s.left.size,baseline-f.size*0.9-s.pad.top-s.top.size,a.w+inset_x(s),f.size*1.12+inset_y(s))
+    }
+    if f.small_caps { caps_text(mut out,a.value,a.x,baseline,f,fonts)? }
+    else { text_op(mut out,a.value,a.x,baseline,f,fonts)? }
+    if f.underline { fill_rect(mut out,a.x,baseline+f.size*0.1,a.w,f.size*0.052,f.ink) }
+    if f.overline { fill_rect(mut out,a.x,baseline-f.size*0.85,a.w,f.size*0.052,f.ink) }
+    if f.strike { fill_rect(mut out,a.x,baseline-f.size*0.31,a.w,f.size*0.052,f.ink) }
+}
+
+fn draw_image(mut out:str,a:Mark,scene:Scene,nodes:Vec<Node>) fails { Unsupported } {
+    let n=nodes[a.id]
+    let s=n.style
+    out.push("q\n")
+    if decoration(s) { box(mut out,s,a.x,a.y,a.w,a.h) }
+    let left=a.x+s.left.size+s.pad.left
+    let top=a.y+s.top.size+s.pad.top
+    let width=a.w-inset_x(s)
+    let height=a.h-inset_y(s)
+    if s.radius>=0.0 && s.radius!=100000.0 {
+        outline(mut out,left,top,width,height,larger(0.0,s.radius-s.left.size-s.pad.left))
+    } else { styled_outline(mut out,s,left,top,width,height,0.0) }
+    out.push("W n\n")
+    if a.kind==.Vector {
+        draw_art(mut out,scene.art[a.image],left,top,width,height,s.view)
+    } else {
+        let i=a.image
+        let img=scene.images[i]
+        let w=width
+        let h=height
+        if s.view!=0 {
+            let sx=w/natural_width(img)
+            let sy=h/natural_height(img)
+            let k=if s.view==1 { smaller(sx,sy) } else { larger(sx,sy) }
+            w=natural_width(img)*k
+            h=natural_height(img)*k
+        }
+        image_transform(mut out,img.orientation,left+(width-w)*0.5,top+(height-h)*0.5,w,h)
+        out.push(" cm /I$i Do\n")
+    }
+    out.push("Q\n")
+}
+
+struct Page {
+    content:str=""
+    annotations:str=""
+}
+
+fn index_targets(mut scene:Scene,nodes:Vec<Node>,paper:Paper,pages:Vec<Slice>,base:u64) {
+    let _=scene.destinations.ensure("", "/Dest [$base 0 R /XYZ null null null]")
+    let found=Vec.filled(nodes.len(),false)
+    for a in scene.marks {
+        if a.page!=0 || a.kind==.Restore { continue }
+        let id=a.id
+        while id!=0 && !found[id] {
+            found[id]=true
+            let name=nodes[id].ident
+            if !name.is_empty() {
+                for i in 0..pages.len() {
+                    let span=pages[i]
+                    if a.y>=span.start-0.0001 && a.y<span.end-0.0001 {
+                        let p=paper_at(paper,i)
+                        let page=base+i*2
+                        let target="/Dest [$page 0 R /XYZ "
+                        pair(mut target,p.margin.left+a.x,p.height-p.margin.top+span.start-span.offset-a.y," null]")
+                        let _=scene.destinations.ensure_str(name,move target)
+                        break
+                    }
+                }
+            }
+            id=nodes[id].parent
+        }
+    }
+}
+
+fn annotation(mut out:str,a:Mark,link:Node,p:Paper,top:f64,scene:Scene) fails { Unsupported } {
+    let uri=attr(link,"href")
+    if uri.is_empty() { return }
+    out.push("<< /Type /Annot /Subtype /Link /Rect [")
+    let x=p.margin.left+a.x
+    let y=p.height-p.margin.top+top-a.y
+    quad(mut out,x,y-a.h,x+a.w,y,"] /Border [0 0 0] ")
+    if uri.starts_with("#") {
+        let ident=""
+        std.enc.push_percent_decode(mut ident,uri[1..uri.len()]) ?? fail Unsupported {reason:"Invalid fragment link"}
+        let dest=scene.destinations.get_str(ident) ?? fail Unsupported {reason:"Missing internal link target"}
+        out.push(dest)
+        out.push(" >>\n")
+    } else {
+        if !uri.starts_with("https://") && !uri.starts_with("http://") && !uri.starts_with("mailto:") && !uri.starts_with("tel:") {
+            fail Unsupported {reason:"Native links require an absolute web, email, telephone or fragment URL"}
+        }
+        out.push("/A << /S /URI /URI (")
+        glyphs(mut out,uri)?
+        out.push(") >> >>\n")
+    }
+}
+
+fn layer_marks(mut content:str,mut annotations:str,scene:Scene,nodes:Vec<Node>,p:Paper,slice:Interval,marks:[Mark],offset:f64,phase:u8=0) fails { Unsupported } {
+    content.push("q 1 0 0 -1 ")
+    pair(mut content,p.margin.left,p.height-p.margin.top+slice.start-offset," cm\n")
+    quad(mut content,0.0,slice.start,content_width(p),slice.end-slice.start," re W n\n")
+    paint_stack(mut content,mut annotations,scene,nodes,p,slice,marks,offset,phase)?
+    content.push("Q\n")
+}
+
+struct PaintSpan { first:u64,last:u64 }
+
+fn paint_group(mut out:str,mut annotations:str,scene:Scene,nodes:Vec<Node>,p:Paper,slice:Interval,group:[Mark],offset:f64) fails { Unsupported } {
+    let a=group[0]
+    if a.y+a.h<=slice.start+0.0001 || a.y>=slice.end-0.0001 { return }
+    paint_mark(mut out,a,scene,nodes,offset-slice.start)?
+    if a.link!=0 { return }
+    paint_stack(mut out,mut annotations,scene,nodes,p,slice,group[1..group.len()-1],offset,0)?
+    out.push("Q\n")
+}
+
+fn paint_stack(mut content:str,mut annotations:str,scene:Scene,nodes:Vec<Node>,p:Paper,slice:Interval,marks:[Mark],offset:f64,phase:u8) fails { Unsupported } {
+    // Floats paint before inline content. Positioned descendants paint over
+    // static siblings within the enclosing group, including clipped cards.
+    if scene.floats && phase!=2 {
+        let pos:u64=0
+        while pos<marks.len() {
+            let a=marks[pos]
+            if a.kind==.Box && a.image!=0 {
+                let last=pos+a.image+1
+                if last>marks.len() { fail Unsupported {reason:"A group crosses a table boundary"} }
+                if nodes[a.id].style.float_side!=0 {
+                    paint_group(mut content,mut annotations,scene,nodes,p,slice,marks[pos..last],offset)?
+                }
+                pos=last
+            } else { pos+=1 }
+        }
+    }
+    let later:Vec<PaintSpan>=[]
+    let pos:u64=0
+    while pos<marks.len() {
+        let i=pos
+        let a=marks[i]
+        pos+=1
+        if a.page!=0 { continue }
+        if a.kind==.Box && a.image!=0 {
+            pos+=a.image
+            if pos>marks.len() { fail Unsupported {reason:"A group crosses a table boundary"} }
+            let s=nodes[a.id].style
+            if s.float_side!=0 { continue }
+            if s.position!=0 || s.opacity!=1.0 || !s.transform_ops.is_empty() {
+                if phase!=1 { later.push(PaintSpan {first:i,last:pos}) }
+            } else if phase!=2 { paint_group(mut content,mut annotations,scene,nodes,p,slice,marks[i..pos],offset)? }
+            continue
+        }
+        if phase==2 { continue }
+        if a.kind==.Restore { fail Unsupported {reason:"Unbalanced drawing group"} }
+        if a.y+a.h<=slice.start+0.0001 || a.y>=slice.end-0.0001 { continue }
+        if a.kind!=.Box && (a.y<slice.start-0.001 || a.y+a.h>slice.end+0.001) {
+            fail Unsupported {reason:"Page break would cut text or an image"}
+        }
+        paint_mark(mut content,a,scene,nodes,offset-slice.start)?
+        if (a.kind==.Text || a.kind==.Picture || a.kind==.Vector) && a.link!=0 { annotation(mut annotations,a,nodes[a.link],p,slice.start-offset,scene)? }
+    }
+    for span in later {
+        paint_group(mut content,mut annotations,scene,nodes,p,slice,marks[span.first..span.last],offset)?
+    }
+}
+
+fn draw_page(scene:Scene,nodes:Vec<Node>,p:Paper,slice:Slice,page:u64) -> Page fails { Unsupported } {
+    let content=std.text.with_capacity(8192)
+    let annotations=""
+    if !scene.marks.is_empty() && scene.marks[scene.marks.len()-1].page!=0 {
+        content.push("q 1 0 0 -1 0 ")
+        decimal(mut content,p.height)
+        content.push(" cm\n")
+        let last=scene.marks.len()
+        while last>0 && scene.marks[last-1].page>page { last-=1 }
+        let first=last
+        while first>0 && scene.marks[first-1].page==page { first-=1 }
+        // Page margin boxes follow clockwise CSS painting order.
+        for position in 0..6 {
+            for k in first..last {
+                let a=scene.marks[k]
+                if a.image==position { draw_run(mut content,a,nodes[a.id].style,scene.fonts)? }
+            }
+        }
+        content.push("Q\n")
+    }
+    if slice.header<scene.headers.len() {
+        let head=scene.headers[slice.header]
+        layer_marks(mut content,mut annotations,scene,nodes,p,Interval {start:head.y,end:head.body},scene.marks[head.first..head.last],0.0)?
+    }
+    let interval=Interval {start:slice.start,end:slice.end}
+    let footnote=slice.footer<scene.footers.len()
+    if scene.bands.is_empty() || footnote {
+        layer_marks(mut content,mut annotations,scene,nodes,p,interval,scene.marks.view_of(),slice.offset,if footnote { 1u8 } else { 0u8 })?
+    } else {
+        for band in scene.bands {
+            if band.high<=slice.start || band.low>=slice.end { continue }
+            layer_marks(mut content,mut annotations,scene,nodes,p,interval,scene.marks[band.first..band.last],slice.offset)?
+        }
+    }
+    if slice.footer<scene.footers.len() {
+        let foot=scene.footers[slice.footer]
+        let y=slice.end-slice.start+slice.offset
+        layer_marks(mut content,mut annotations,scene,nodes,p,Interval {start:foot.body,end:foot.end},scene.marks[foot.first..foot.last],y)?
+        layer_marks(mut content,mut annotations,scene,nodes,p,interval,scene.marks.view_of(),slice.offset,2)?
+    }
+    Page {content,annotations}
+}
+
+@derive(Copy)
+struct Band {
+    first:u64
+    last:u64
+    low:f64
+    high:f64
+}
+
+// Large reports should visit only the ranges overlapping this page.
+// Keep each ordered paint group intact even when it spans many marks.
+fn index_pages(mut scene:Scene) {
+    let first:u64=0
+    while first<scene.marks.len() {
+        let low=scene.marks[first].y
+        let high=low
+        let stop=first+64
+        let last=first
+        while last<scene.marks.len() && last<stop {
+            let a=scene.marks[last]
+            if a.kind==.Box && a.image>0 && stop<last+a.image+1 { stop=last+a.image+1 }
+            low=smaller(low,a.y)
+            high=larger(high,a.y+a.h)
+            last+=1
+        }
+        scene.bands.push(Band {first,last,low,high})
+        first=last
+    }
+}

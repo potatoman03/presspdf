@@ -1,0 +1,105 @@
+namespace presspdf
+
+struct FileResult {
+    name:str
+    error:str=""
+    data:Vec<u8>=[]
+    crc:u32=0
+}
+
+fn save_new(target:str,data:[u8]) -> str needs { std.sys.Fs } {
+    let fd=std.sys.Fs.open(target,.CreateNew) ?? return "Output already exists or is not writable"
+    let saved=try {
+        std.sys.Fs.write_all(fd,data)?
+        true
+    } catch { std.sys.IoError {..} => false }
+    let closed=try {
+        std.sys.Fs.close(move fd)?
+        true
+    } catch { std.sys.IoError {..} => false }
+    if !saved || !closed {
+        std.sys.Fs.remove(target) ?? return "Could not remove partial output after write failure"
+        return "Could not finish writing output"
+    }
+    ""
+}
+
+fn render_input(path:str,local:bool) -> Vec<u8> needs { std.sys.Fs } fails { Unsupported } {
+    if local { return render_local(path)? }
+    let bytes=std.sys.Fs.read_regular_bounded_nofollow(path,16777216) ?? fail Unsupported {reason:"Could not read regular file within 16 MiB"}
+    let html=std.bytes.Bytes.into_str(move bytes) ?? fail Unsupported {reason:"Input must be UTF-8"}
+    render(Job {html,letter:false,landscape:false,margins:[0.0,0.0,0.0,0.0]})?
+}
+
+fn one_file(dir:str,dest:str,source:str,archive:bool,local:bool) -> FileResult needs { std.sys.Fs } {
+    let path="$dir/$source"
+    let base=source[0..source.len()-5]
+    let name="$base.pdf"
+    let data=try { render_input(path,local)? } catch {
+        Unsupported {reason} => return FileResult {name,error:reason}
+    }
+    if archive {
+        let crc=std.hash.crc32(data.view_of())
+        return FileResult {name,data,crc}
+    }
+    let error=save_new("$dest/$name",data.view_of())
+    FileResult {name,error}
+}
+
+fn render_files(dir:str,dest:str,names:Vec<str>,start:u64,n:u64,workers:u64,archive:bool,local:bool) -> Vec<FileResult> needs { std.sys.Fs,std.tasks.Tasks } {
+    if workers==1 {
+        let results:Vec<FileResult>=Vec.with_capacity(n)
+        for i in start..start+n { results.push(one_file(dir,dest,names[i],archive,local)) }
+        return results
+    }
+    std.tasks.for_n_bounded(n,workers,{ i => one_file(dir,dest,names[start+i],archive,local) })
+}
+
+fn batch(dir:str,dest:str,workers:u64,archive:bool,local:bool) -> u8 needs { std.sys.Fs,std.sys.Stdio,std.tasks.Tasks } fails { std.sys.IoError } {
+    if workers==0 || workers>32 {
+        std.sys.Stdio.eprintln("Worker count must be between 1 and 32")
+        return 2
+    }
+    let names:Vec<str>=[]
+    for file in std.sys.Fs.list(dir)? {
+        if file.kind is .File && file.name.ends_with(".html") && file.name.len()>5 { names.push(file.name.clone()) }
+    }
+    if names.is_empty() {
+        std.sys.Stdio.eprintln("No .html inputs")
+        return 2
+    }
+    let count=names.len()
+    if archive {
+        if count>65535 {
+            std.sys.Stdio.eprintln("ZIP entry limit exceeded")
+            return 2
+        }
+        names.sort()
+        let outcome=write_archive(dir,dest,names,workers,local)
+        if !outcome.is_empty() {
+            std.sys.Stdio.eprintln(outcome)
+            return 2
+        }
+        std.sys.Stdio.eprintln("$count/$count PDFs written")
+        return 0
+    }
+    std.sys.Fs.create_dir(dest) ?? {
+        std.sys.Stdio.eprintln("Could not create output directory. Choose a new, writable directory.")
+        return 2
+    }
+    let results=render_files(dir,dest,names,0,count,workers,false,local)
+    let failed:u64=0
+    let i:u64=0
+    for r in move results {
+        if !r.error.is_empty() {
+            let name=names[i]
+            let error=r.error
+            std.sys.Stdio.eprintln("$name: $error")
+            failed+=1
+        }
+        i+=1
+    }
+    let ok=count-failed
+    std.sys.Stdio.eprintln("$ok/$count PDFs written")
+    if failed==0 { 0 } else { 2 }
+}

@@ -1,0 +1,9 @@
+# Components and example material
+
+- PressPDF uses Blood 0.0.25 and standard packages from [Anomaly](https://github.com/anomalyco/blood). See [the MIT license](LICENSE-blood.txt), [Blood’s dependency notices](LICENSE-blood-dependencies.txt) and [the Unicode license](LICENSE-unicode.txt). The package lock specifies the source commits.
+- The embedded and example IBM Plex Sans and Mono fonts are copyright © 2017 IBM Corp., with the reserved name “Plex”. See [SIL Open Font License 1.1](examples/assets/OFL-IBM-Plex.txt). `bench/pack-fonts.py` makes the embedded data from those files.
+- The offline comparison shows pages from the public examples in [BloodPDF](https://github.com/ilyasakin/bloodpdf/tree/9d19f80ba29801f9af7a8a5311413f31d09f0a39), copyright © 2026 İlyas Akın. See [the MIT license](LICENSE-bloodpdf.txt). The benchmark builds that renderer in a separate directory. The PressPDF executable uses its own rendering implementation.
+- `bench/wpt.json` identifies files and checksums from [web-platform-tests](https://github.com/web-platform-tests/wpt/tree/afc95417eede8a4adacc640c8e6434f409cf257a). The benchmark downloads these inputs separately. See [their license](LICENSE-wpt.txt).
+- `bench/metrics.py` measures standard PDF text advances via PyMuPDF. The resulting numeric widths are used by the native renderer. The core PDF fonts are supplied by the reader.
+- The two Linux executables use the [Zig 0.16.0 toolchain](https://ziglang.org/download/) to link the generated Blood objects with a static musl runtime. See the [Zig notice](LICENSE-zig.txt) and [musl notices](LICENSE-musl.txt).
+- Browser printing depends on Puppeteer. Its browser and Node dependencies are installed separately. The evaluation scripts use PyMuPDF, NumPy, Pillow, fontTools, Poppler and qpdf. These tools are separate from the standalone native executable.

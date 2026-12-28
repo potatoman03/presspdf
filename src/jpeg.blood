@@ -1,0 +1,225 @@
+namespace presspdf
+
+// Validate the entropy scan of an 8-bit single-scan baseline JPEG directly.
+// PDF readers decode the original DCT stream. Computing an intermediate
+// bitmap, inverse transforms and chroma planes here adds work without changing
+// that stream. More complex JPEGs use the full image decoder.
+// ITU-T T.81, Annexes B, C and F. https://www.w3.org/Graphics/JPEG/itu-t81.pdf
+
+struct ScanTable {
+    codes:Vec<u32>=[]
+}
+
+// The high byte gives the complete symbol + magnitude length. The low byte
+// holds the coefficient advance for AC or the magnitude length for DC.
+// Codes longer than ten bits use a second six-bit lookup.
+fn scan_table(body:[u8],ac:bool) -> ScanTable fails { Unsupported } {
+    if body.len()<17 || body.len()>272 { fail Unsupported {reason:"Invalid JPEG Huffman table length"} }
+    let entries=Vec.filled(1024,0u32)
+    let code:u64=0
+    let pos:u64=16
+    let used=Vec.filled(256,false)
+    for n in 1u64..17 {
+        code*=2
+        let count=body[n-1].to_u64()
+        if pos+count>body.len() || code+count>=(1u64<<n) { fail Unsupported {reason:"Invalid JPEG code lengths"} }
+        for _ in 0..count {
+            let value=body[pos].to_u64()
+            if used[value] { fail Unsupported {reason:"Duplicate JPEG code value"} }
+            used[value]=true
+            let size=value&15
+            if !ac && value>11 || ac && (size>10 || size==0 && value!=240 && value!=0) {
+                fail Unsupported {reason:"Invalid JPEG coefficient size"}
+            }
+            let step=if !ac { size } else if value==0 { 64u64 } else { (value>>4)+1 }
+            let single=(((n+size)<<8)|step).to_u32()
+            let packed=if ac { single|(single<<16) } else { single }
+            if n<=10 {
+                let start=code<<(10-n)
+                let end=(code+1)<<(10-n)
+                for ix in start..end { entries[ix]=packed }
+            } else {
+                let full=code<<(16-n)
+                let main=full>>6
+                if entries[main]==0 {
+                    entries[main]=(2147483648|entries.len()).to_u32()
+                    for _ in 0..64 { entries.push(0) }
+                }
+                let offset=(entries[main]&32767).to_u64()+(full&63)
+                let end=offset+(1u64<<(16-n))
+                for ix in offset..end { entries[ix]=packed }
+            }
+            code+=1
+            pos+=1
+        }
+    }
+    if pos!=body.len() { fail Unsupported {reason:"Unexpected JPEG Huffman symbols"} }
+    // A ten-bit lookahead can cover two short AC codes. Store that
+    // advance alongside the first one. Near the end of a block we need
+    // the single step, since the following symbol may start another block.
+    if ac {
+        for ix in 0u64..1024 {
+            let first=entries[ix]&65535
+            let n=(first>>8).to_u64()
+            if entries[ix]>=2147483648 || first==0 || (first&255)==64 || n>=10 { continue }
+            let following=entries[(ix<<n)&1023]
+            let second=following>>16
+            if following<2147483648 && second>0 && (second>>8).to_u64()+n<=10 {
+                let step=if (second&255)==64 { 64u32 } else { (first&255)+(second&255) }
+                entries[ix]=(first<<16)|((first+second)&0xff00)|step
+            }
+        }
+    }
+    ScanTable {codes:move entries}
+}
+
+fn scan_entry(table:[u32],bits:u64) -> u64 {
+    let item=table[bits>>6].to_u64()
+    if item<2147483648 { return item }
+    table[(item&32767)+(bits&63)].to_u64()
+}
+
+struct ScanPart {
+    channel:u64
+    dc:u64
+    ac:u64
+}
+
+fn check_blocks(raw:[u8],tables:view [ScanTable;4],order:Vec<ScanPart>,count:u64) fails { Unsupported } {
+    let bytes=std.bytes.Bytes.with_capacity(raw.len()+8)
+    let i:u64=0
+    while i<raw.len() {
+        let j=std.bytes.find_byte(raw,i,raw.len(),255)
+        if j==raw.len() {
+            bytes.push_bytes(raw[i..j])
+            break
+        }
+        if j+1==raw.len() || raw[j+1]!=0 { fail Unsupported {reason:"Unexpected marker within JPEG scan"} }
+        bytes.push_bytes(raw[i..j+1])
+        i=j+2
+    }
+    let limit=bytes.len()*8
+    bytes.push_u32_be(4294967295)
+    bytes.push_u32_be(4294967295)
+    let data=bytes.view_of()
+    let at:u64=0
+    let predictors:[i64;3]=[0,0,0]
+    for _ in 0..count {
+        for part in order {
+            if at>=limit { fail Unsupported {reason:"Short JPEG DC scan"} }
+            // Even at a seven-bit offset the longest DC code and amplitude
+            // (16 + 11 bits) must fit in the window.
+            let peek=std.bytes.load_u64_be(data,at>>3)<<(at&7)
+            let dc=scan_entry(tables[part.dc].codes.view_of(),peek>>48)
+            if dc==0 { fail Unsupported {reason:"Invalid JPEG DC code"} }
+            let width=dc>>8
+            let size=dc&255
+            if size!=0 {
+                let mask=(1u64<<size)-1
+                let v=(peek>>(64-width))&mask
+                let delta=v.to_i64()-if v<=(mask>>1) { mask.to_i64() } else { 0i64 }
+                predictors[part.channel]+=delta
+                if predictors[part.channel]< -2048 || predictors[part.channel]>2047 { fail Unsupported {reason:"JPEG DC value is out of range"} }
+            }
+            at+=width
+            let ac=tables[part.ac].codes.view_of()
+            let next:u64=1
+            let available=57-width
+            peek<<=width
+            while next<64 {
+                if available<16 {
+                    if at>=limit { fail Unsupported {reason:"Short JPEG AC scan"} }
+                    peek=std.bytes.load_u64_be(data,at>>3)<<(at&7)
+                    available=57
+                }
+                let pair=scan_entry(ac,peek>>48)
+                let item=if next<48 { pair&65535 } else { pair>>16 }
+                if item==0 { fail Unsupported {reason:"Invalid JPEG AC code"} }
+                let used=item>>8
+                at+=used
+                let step=item&255
+                if step==64 { break }
+                next+=step
+                peek<<=used
+                available=if available>=used { available-used } else { 0u64 }
+            }
+            if next>64 { fail Unsupported {reason:"JPEG AC run exceeds the block"} }
+        }
+    }
+    if at>limit || limit-at>7 { fail Unsupported {reason:"JPEG scan has the wrong length"} }
+    if at<limit {
+        let mask=(1u64<<(limit-at))-1
+        if (data[at>>3].to_u64()&mask)!=mask { fail Unsupported {reason:"Bad JPEG padding"} }
+    }
+}
+
+fn scan_baseline(data:[u8],header:image.Header) -> bool fails { Unsupported } {
+    let channels=header.channels.to_u64()
+    let p:u64=2
+    let comps:u64=0
+    let qmask:u64=0
+    let max_h:u64=1
+    let max_v:u64=1
+    let tables=[ScanTable {},ScanTable {},ScanTable {},ScanTable {}]
+    let marks:u64=0
+    while p+4<=data.len() && marks<48 {
+        marks+=1
+        let id=data[p+1]
+        let len=word(data,p+2)
+        if data[p]!=255 || len<2 || p+2+len>data.len() { return false }
+        let part=data[p+4..p+2+len]
+        p+=2+len
+        if id==224 || id==225 || id==254 { continue }
+        if id==219 {
+            if part.len()!=65 || part[0]>3 { return false }
+            for j in 1..65 {
+                if part[j]==0 { fail Unsupported {reason:"Zero JPEG quantization value"} }
+            }
+            qmask=qmask|(1u64<<part[0].to_u64())
+        } else if id==196 {
+            if part.len()<18 || part[0]&238!=0 { return false }
+            let index=(part[0]&1).to_u64()+if part[0]>=16 { 2u64 } else { 0u64 }
+            if !tables[index].codes.is_empty() { return false }
+            let length:u64=17
+            for j in 1..17 { length+=part[j].to_u64() }
+            if part.len()!=length { return false }
+            tables[index]=scan_table(part[1..part.len()],index>=2)?
+        } else if id==192 {
+            if comps!=0 || part.len()!=6+channels*3 || part[0]!=8 || part[5].to_u64()!=channels { return false }
+            if word(part,1)!=header.h.to_u64() || word(part,3)!=header.w.to_u64() { return false }
+            comps=p-part.len()+6
+            for k in 0..channels {
+                let c=comps+3*k
+                let factors=data[c+1]
+                if data[c].to_u64()!=k+1 || data[c+2]>3 { return false }
+                if k==0 && channels==3 && (factors==34 || factors==33 || factors==18) {
+                    max_h=(factors>>4).to_u64()
+                    max_v=(factors&15).to_u64()
+                } else if factors!=17 { return false }
+            }
+        } else if id==218 {
+            if comps==0 || part.len()!=4+2*channels || part[0].to_u64()!=channels ||
+                part[1+2*channels]!=0 || part[2+2*channels]!=63 || part[3+2*channels]!=0 || p+2>=data.len() {
+                return false
+            }
+            let order:Vec<ScanPart>=[]
+            for k in 0..channels {
+                let q=data[comps+3*k+2]
+                if (qmask&(1u64<<q.to_u64()))==0 { fail Unsupported {reason:"Missing JPEG quantization table"} }
+                if part[1+2*k].to_u64()!=k+1 { return false }
+                let sel=part[2+2*k]
+                if (sel&238)!=0 { return false }
+                let dc=(sel>>4).to_u64()
+                let ac=(sel&15).to_u64()+2
+                if tables[dc].codes.is_empty() || tables[ac].codes.is_empty() { return false }
+                let repeat=if k==0 { max_h*max_v } else { 1u64 }
+                for _ in 0..repeat { order.push(ScanPart {channel:k,dc,ac}) }
+            }
+            let cols=(header.w.to_u64()+8*max_h-1)/(8*max_h)
+            let rows=(header.h.to_u64()+8*max_v-1)/(8*max_v)
+            check_blocks(data[p..data.len()-2],tables,order,cols*rows)?
+            return true
+        } else { return false }
+    }
+    false
+}

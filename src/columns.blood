@@ -1,0 +1,80 @@
+namespace presspdf
+
+@derive(Copy)
+struct FloatArea {
+    left:f64=0.0
+    right:f64=0.0
+    until:f64=0.0
+}
+
+fn ensure_wrap(mut line:LineBox) fails { Unsupported } {
+    if line.y>=line.wrap.until {
+        if line.narrow {
+            line.left-=line.wrap.left
+            line.width+=line.wrap.left+line.wrap.right
+            line.narrow=false
+        }
+    } else if !line.narrow {
+        line.left+=line.wrap.left
+        line.width-=line.wrap.left+line.wrap.right
+        line.narrow=true
+        if line.width<1.0 { fail Unsupported {reason:"Float leaves no room for text"} }
+    }
+}
+
+fn balanced(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,w:f64) -> f64 fails { Unsupported } {
+    let s=nodes[id].style
+    let gap=if s.gap>0.0 { s.gap } else { s.face.size }
+    let width=(w+gap)/s.count.to_f64()-gap
+    if width<1.0 { fail Unsupported {reason:"Invalid column width"} }
+    let start=scene.marks.len()
+    let keep=scene.keep.len()
+    let breaks=scene.breaks.len()
+    let height=blocks(mut scene,nodes,id,x,y,width)?
+    if start==scene.marks.len() { return 0.0 }
+    if scene.breaks.len()!=breaks { fail Unsupported {reason:"Explicit breaks in columns"} }
+    let low=0.0
+    let high=height
+    for i in start..scene.marks.len() {
+        let mark=scene.marks[i]
+        if mark.kind!=.Text { fail Unsupported {reason:"Use the browser for non-text columns"} }
+        low=larger(low,mark.h)
+    }
+    for _ in 0..18 {
+        let mid=(low+high)*0.5
+        let columns:u64=1
+        let top=y
+        for i in start..scene.marks.len() {
+            let mark=scene.marks[i]
+            if mark.y+mark.h>top+mid+0.0001 {
+                columns+=1
+                top=mark.y
+            }
+        }
+        if columns>s.count { low=mid } else { high=mid }
+    }
+    let top=y
+    let col:u64=0
+    let result=0.0
+    for i in start..scene.marks.len() {
+        let pos=scene.marks[i].y
+        let h=scene.marks[i].h
+        if pos+h>top+high+0.0001 {
+            col+=1
+            top=pos
+        }
+        if col>=s.count { fail Unsupported {reason:"Unbalanced column content"} }
+        scene.marks[i].x+=col.to_f64()*(width+gap)
+        scene.marks[i].y=pos-top+y
+        result=larger(result,pos-top+h)
+    }
+    if s.rule.size>0.0 {
+        for i in 1..col+1 {
+            let offset=x+i.to_f64()*(width+gap)-(gap+s.rule.size)*0.5
+            scene.marks.push(Mark {kind:.Divider,id,x:offset,y,w:s.rule.size,h:result})
+        }
+    }
+    scene.keep.truncate(keep)
+    protect(mut scene,y,result)
+    result
+}

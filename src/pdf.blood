@@ -1,0 +1,201 @@
+namespace presspdf
+
+struct Pdf {
+    out:std.bytes.Bytes = std.bytes.Bytes.with_capacity(4096)
+    offsets:Vec<u64> = []
+}
+
+fn begin(mut file:Pdf) {
+    file.offsets.push(file.out.len())
+    file.out.push_u64(file.offsets.len())
+    file.out.push_str(" 0 obj\n")
+}
+
+fn raster_stream(mut file:Pdf,img:Raster,alpha:bool) {
+    begin(mut file)
+    let w=img.width
+    let h=img.height
+    let gray=alpha || img.gray
+    let channels:u64=if gray { 1 } else { 3 }
+    let data=if alpha { img.mask.view_of() } else { img.bytes.view_of() }
+    file.out.push_str("<< /Type /XObject /Subtype /Image /Width $w /Height $h /BitsPerComponent 8 /ColorSpace ")
+    file.out.push_str(if gray { "/DeviceGray" } else { "/DeviceRGB" })
+    file.out.push_str(if img.jpeg { " /Filter /DCTDecode" } else { " /Filter /FlateDecode" })
+    if img.predictor {
+        file.out.push_str(" /DecodeParms << /Predictor 15 /Colors $channels /BitsPerComponent 8 /Columns $w >>")
+    }
+    if !alpha && !img.mask.is_empty() {
+        let next=file.offsets.len()+1
+        file.out.push_str(" /SMask $next 0 R")
+    }
+    let n=data.len()
+    file.out.push_str(" /Length $n >>\nstream\n")
+    file.out.push_bytes(data)
+    file.out.push_str("\nendstream\nendobj\n")
+}
+
+fn ink_states(mut states:str,nodes:Vec<Node>) {
+    let seen=Vec.filled(256,false)
+    for n in nodes {
+        let s=n.style
+        if (s.bg|s.face.ink|s.rule.color|s.top.color|s.right.color|s.bottom.color|s.left.color)<33554432 { continue }
+        for ink in [s.bg,s.face.ink,s.rule.color,s.top.color,s.right.color,s.bottom.color,s.left.color] {
+            let key=ink>>24
+            if ink<=CLEAR || seen[key] { continue }
+            seen[key]=true
+            states.push("/Ink$key << /Type /ExtGState /ca ")
+            decimal(mut states,alpha_value(ink))
+            states.push(" /CA ")
+            decimal(mut states,alpha_value(ink))
+            states.push(" >> ")
+        }
+    }
+}
+
+fn resources(mut file:Pdf,scene:Scene,nodes:Vec<Node>) fails { Unsupported } {
+    let names=["Helvetica","Helvetica-Bold","Helvetica-Oblique","Helvetica-BoldOblique","Courier","Courier-Bold","Courier-Oblique","Courier-BoldOblique","Times-Roman","Times-Bold","Times-Italic","Times-BoldItalic"]
+    let used=Vec.filled(12+scene.fonts.active.len(),false)
+    for item in scene.marks {
+        if item.kind==.Text { used[font_id(nodes[item.id].style.face)]=true }
+    }
+    for label in scene.labels { used[label.font]=true }
+    let dictionary="<< /Font << "
+    let refno:u64=4
+    for i in 0..used.len() {
+        if used[i] {
+            dictionary.push("/F$i $refno 0 R ")
+            refno+=if i<12 { 1 } else { 5 }
+        }
+    }
+    if !scene.shades.is_empty() {
+        dictionary.push(">> /Shading << ")
+        dictionary.push(scene.shades)
+    }
+    dictionary.push(">> /XObject << ")
+    for i in 0..scene.images.len() {
+        dictionary.push("/I$i $refno 0 R ")
+        refno+=1
+        if !scene.images[i].mask.is_empty() { refno+=1 }
+    }
+    let masks=""
+    ink_states(mut masks,nodes)
+    for i in 1..scene.forms.len()+1 {
+        let key=scene.forms[i-1].mask
+        if key==0 { dictionary.push("/X$i $refno 0 R ") }
+        else { masks.push("/M$key << /Type /ExtGState /SMask << /S /Luminosity /G $refno 0 R >> >> ") }
+        refno+=1
+    }
+    if !masks.is_empty() || !scene.states.is_empty() {
+        dictionary.push(">> /ExtGState << ")
+        dictionary.push(scene.states)
+        dictionary.push(masks)
+    }
+    begin(mut file)
+    file.out.push_str(dictionary)
+    file.out.push_str(">> >>\nendobj\n")
+    for i in 0..names.len() {
+        if used[i] {
+            begin(mut file)
+            let name=names[i]
+            file.out.push_str("<< /Type /Font /Subtype /Type1 /BaseFont /$name /Encoding /WinAnsiEncoding >>\nendobj\n")
+        }
+    }
+    for i in 12..used.len() {
+        if used[i] { embed(mut file,i,scene.fonts.active[i-12],scene.marks,scene.labels,nodes)? }
+    }
+    for img in scene.images {
+        raster_stream(mut file,img,false)
+        if !img.mask.is_empty() { raster_stream(mut file,img,true) }
+    }
+    for form in scene.forms { emit_form(mut file,form) }
+}
+
+fn document(mut scene:Scene,tree:Tree,p:Paper) -> Vec<u8> fails { Unsupported } {
+    let nodes=tree.nodes
+    let pages=paginate(scene,p)?
+    if pages.len()>3 && scene.marks.len()>128 { index_pages(mut scene) }
+    prepare_boxes(mut scene,nodes)?
+    add_banners(mut scene,tree,p,pages.len())?
+    let file=Pdf {}
+    file.out.push_str("%PDF-1.4\n%âãÏÓ\n")
+    begin(mut file)
+    file.out.push_str("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    file.offsets.push(0)
+    resources(mut file,scene,nodes)?
+    let base=file.offsets.len()+1
+    if tree.jumps { index_targets(mut scene,nodes,p,pages,base) }
+    let n=pages.len()
+    file.offsets[1]=file.out.len()
+    file.out.push_str("2 0 obj\n<< /Type /Pages /Count $n /Kids [")
+    for i in 0..n {
+        file.out.push_u64(base+i*2)
+        file.out.push_str(" 0 R ")
+    }
+    file.out.push_str("] >>\nendobj\n")
+    let media="<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+    std.text.push_f64_trimmed(mut media,p.width,6)
+    media.push(" ")
+    std.text.push_f64_trimmed(mut media,p.height,6)
+    media.push("] /Resources 3 0 R /Contents ")
+    for index in 0..pages.len() {
+        let page=draw_page(scene,nodes,paper_at(p,index),pages[index],index+1)?
+        begin(mut file)
+        file.out.push_str(media)
+        file.out.push_u64(file.offsets.len()+1)
+        file.out.push_str(" 0 R")
+        if !page.annotations.is_empty() {
+            file.out.push_str(" /Annots [")
+            file.out.push_str(page.annotations)
+            file.out.push_str("]")
+        }
+        file.out.push_str(" >>\nendobj\n")
+        begin(mut file)
+        let len=page.content.len()
+        if len>8192 {
+            let compressed=std.compress.deflate.deflate_zlib_level(page.content,1)
+            let n=compressed.len()
+            file.out.push_str("<< /Filter /FlateDecode /Length $n >>\nstream\n")
+            file.out.push_bytes(compressed.view_of())
+            file.out.push_str("\n")
+        } else {
+            file.out.push_str("<< /Length $len >>\nstream\n")
+            file.out.push_str(page.content)
+        }
+        file.out.push_str("endstream\nendobj\n")
+        if file.out.len()>268435456 { fail Unsupported {reason:"PDF exceeds size limit"} }
+    }
+    let xref=file.out.len()
+    let size=file.offsets.len()+1
+    file.out.push_str("xref\n0 $size\n0000000000 65535 f \n")
+    for offset in file.offsets {
+        let value="$offset"
+        file.out.push_str("0000000000"[value.len()..10])
+        file.out.push_str(value)
+        file.out.push_str(" 00000 n \n")
+    }
+    file.out.push_str("trailer\n<< /Size $size /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+    std.bytes.Bytes.into_vec(move file.out)
+}
+
+fn render(job:Job) -> Vec<u8> fails { Unsupported } {
+    if job.html.len()>16777216 { fail Unsupported {reason:"HTML larger than 16 MiB"} }
+    let tree=parse(job.html)?
+    render_tree(move tree,job)?
+}
+
+fn render_tree(move tree:Tree,job:Job) -> Vec<u8> fails { Unsupported } {
+    if job.letter {
+        tree.viewport=if job.landscape { 792.0 } else { 612.0 }
+        tree.viewport_h=if job.landscape { 612.0 } else { 792.0 }
+    } else if job.landscape {
+        tree.viewport=841.889763780
+        tree.viewport_h=595.275590551
+    }
+    tree.initial_w=tree.viewport
+    tree.initial_h=tree.viewport_h
+    cascade(mut tree)?
+    let p=paper(tree,job)?
+    let scene=Scene {fonts:std.mem.take(mut tree.fonts),marks:Vec.with_capacity(tree.nodes.len())}
+    let _=flow(mut scene,tree.nodes,0,0.0,0.0,content_width(p),false)?
+    document(mut scene,tree,p)?
+}

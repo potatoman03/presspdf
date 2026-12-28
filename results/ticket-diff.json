@@ -1,0 +1,28 @@
+{
+  "dpi": 144,
+  "pages": [
+    1,
+    1
+  ],
+  "sameText": true,
+  "sameTextWithoutWhitespace": true,
+  "sameImageCount": true,
+  "sameLinks": true,
+  "sameSize": true,
+  "exactPages": 0,
+  "pixelIdentical": false,
+  "exact": false,
+  "differentPixels": 77857,
+  "changedPct": 5.00624,
+  "meanAbsError": 1.99429,
+  "maxError": 238,
+  "byPage": [
+    {
+      "page": 1,
+      "differences": [
+        "page pixels"
+      ],
+      "changedPixels": 77857
+    }
+  ]
+}

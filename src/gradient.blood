@@ -1,0 +1,185 @@
+namespace presspdf
+
+fn arguments(raw:str) -> Vec<str> fails { Unsupported } {
+    let items:Vec<str>=[]
+    let depth:u64=0
+    let start:u64=0
+    for i in 0..raw.len() {
+        let c=raw.byte(i)
+        if c==40 { depth+=1 }
+        if c==41 {
+            if depth==0 { fail Unsupported {reason:"Unmatched parenthesis"} }
+            depth-=1
+        }
+        if depth==0 && c==44 {
+            items.push(raw[start..i].trim().clone())
+            start=i+1
+        }
+    }
+    if depth!=0 { fail Unsupported {reason:"Unclosed color function"} }
+    items.push(raw[start..raw.len()].trim().clone())
+    items
+}
+
+fn rgb_array(mut out:str,c:u64) {
+    out.push("[")
+    rgb_triplet(mut out,c)
+    out.push("]")
+}
+
+fn radial_size(options:str,w:f64,h:f64) -> (f64,f64,f64,f64) fails { Unsupported } {
+    let pos=Style {bg_x:0.5,bg_y:0.5}
+    let circle=false
+    let closest=false
+    let corner=true
+    let tokens=options.split_whitespace()
+    for i in 0..tokens.len() {
+        let token=tokens[i]
+        if token=="at" {
+            bg_position(mut pos,std.text.join(tokens.slice(i+1,tokens.len())," "))?
+            break
+        }
+        if token=="circle" { circle=true }
+        else if token=="ellipse" { circle=false }
+        else if token=="closest-side" || token=="closest-corner" || token=="farthest-side" || token=="farthest-corner" {
+            closest=token.starts_with("closest")
+            corner=token.ends_with("corner")
+        } else { fail Unsupported {reason:"Only keyword radial gradient sizes are supported"} }
+    }
+    let cx=pos.bg_x*w
+    let cy=pos.bg_y*h
+    let rx=if closest { smaller(cx,w-cx) } else { larger(cx,w-cx) }
+    let ry=if closest { smaller(cy,h-cy) } else { larger(cy,h-cy) }
+    if circle {
+        rx=if corner { (rx*rx+ry*ry).sqrt() } else if closest { smaller(rx,ry) } else { larger(rx,ry) }
+        ry=rx
+    } else if corner {
+        rx*=1.41421356237
+        ry*=1.41421356237
+    }
+    if rx<0.001 || ry<0.001 { fail Unsupported {reason:"Zero-radius gradient"} }
+    (cx,cy,rx,ry)
+}
+
+fn gradient_mask(mut scene:Scene,mut ops:str,id:u64,spec:str,bounds:str,alpha:Vec<u64>,stops:Vec<f64>) {
+    scene.shades.push("/Y$id ")
+    scene.shades.push(spec)
+    color_function(mut scene.shades,alpha,stops)
+    scene.forms.push(Layer {content:"/Y$id sh\n",bounds:bounds.clone(),mask:id})
+    ops.push("/M$id gs\n")
+}
+
+// PDF shadings and a matching soft mask keep CSS gradients in vector form.
+fn gradient(mut scene:Scene,mut ops:str,id:u64,raw:str,w:f64,h:f64) fails { Unsupported } {
+    let parts=arguments(raw[16..raw.len()-1])?
+    if parts.len()<2 || parts.len()>65 { fail Unsupported {reason:"Expected 2 to 64 gradient stops"} }
+    let first=parts[0]
+    let start:u64=1
+    let dx=0.0
+    let dy=1.0
+    let radial=raw.starts_with("radial-")
+    if radial {
+        if !first.starts_with("circle") && !first.starts_with("ellipse") && !first.starts_with("at ") &&
+            !first.starts_with("closest-") && !first.starts_with("farthest-") { start=0 }
+    } else if first.ends_with("deg") || first.ends_with("turn") || first.ends_with("rad") {
+        let (sin,cos)=std.f64.sin_cos(angle_degrees(first)?*0.017453292519943295)
+        dx=sin
+        dy=-cos
+    } else if first.starts_with("to ") {
+        let side=first[3..first.len()].trim()
+        let diagonal=side.contains(" ")
+        if side=="left" || side=="right" || diagonal {
+            dx=if side.contains("left") { -1.0 } else { 1.0 }
+            dy=0.0
+        } else if side!="top" && side!="bottom" { fail Unsupported {reason:"Invalid gradient direction"} }
+        if diagonal {
+            if (!side.contains("left") && !side.contains("right")) || (!side.contains("top") && !side.contains("bottom")) {
+                fail Unsupported {reason:"Invalid corner gradient"}
+            }
+            let scale=(w*w+h*h).sqrt()
+            dx*=h/scale
+            dy=w/scale
+        }
+        if side.contains("top") { dy=-dy }
+    } else { start=0 }
+    let colors:Vec<u64>=[]
+    let stops:Vec<f64>=[]
+    for i in start..parts.len() {
+        let part=parts[i]
+        let name=part.clone()
+        let stop=-1.0
+        if part.ends_with("%") {
+            let words=part.split_whitespace()
+            let t=words[words.len()-1]
+            name=part[0..part.len()-t.len()].trim().clone()
+            stop=number(t[0..t.len()-1])?/100.0
+            if stop<0.0 || stop>1.0 { fail Unsupported {reason:"Use stops within the gradient"} }
+        }
+        let ink=color(name)?
+        colors.push(ink)
+        stops.push(stop)
+    }
+    let count=stops.len()
+    if count<2 { fail Unsupported {reason:"Too few gradient stops"} }
+    if stops[0]<0.0 { stops[0]=0.0 }
+    if stops[count-1]<0.0 { stops[count-1]=1.0 }
+    let last:u64=0
+    for i in 1..count {
+        if stops[i]<0.0 { continue }
+        if stops[last]>=stops[i] { fail Unsupported {reason:"Use strictly increasing gradient stops"} }
+        for j in last+1..i {
+            stops[j]=stops[last]+(stops[i]-stops[last])*(j-last).to_f64()/(i-last).to_f64()
+        }
+        last=i
+    }
+    let spec=""
+    let bounds=""
+    if radial {
+        let (cx,cy,rx,ry)=radial_size(if start==1 { first } else { "" },w,h)?
+        quad(mut ops,rx,0.0,0.0,ry," ")
+        pair(mut ops,cx,cy," cm\n")
+        spec.push("<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [0 0 ")
+        decimal(mut spec,stops[0])
+        spec.push(" 0 0 ")
+        decimal(mut spec,stops[count-1])
+        spec.push("]")
+        quad(mut bounds,-cx/rx,-cy/ry,(w-cx)/rx,(h-cy)/ry,"")
+    } else {
+        let span=w*dx.abs()+h*dy.abs()
+        let base=span*(stops[0]-0.5)
+        let end=span*(stops[count-1]-0.5)
+        spec.push("<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [")
+        quad(mut spec,w*0.5+dx*base,h*0.5+dy*base,w*0.5+dx*end,h*0.5+dy*end,"]")
+        quad(mut bounds,0.0,0.0,w,h,"")
+    }
+    let mask=false
+    let alpha:Vec<u64>=[]
+    for c in colors {
+        if c>=CLEAR { mask=true }
+        alpha.push(if c==CLEAR { 0u64 } else { channel(alpha_value(c))*65793 })
+    }
+    scene.shades.push("/G$id ")
+    scene.shades.push(spec)
+    color_function(mut scene.shades,colors,stops)
+    if mask { gradient_mask(mut scene,mut ops,id,spec,bounds,alpha,stops) }
+    ops.push("/G$id sh\n")
+}
+
+fn color_function(mut out:str,colors:Vec<u64>,stops:Vec<f64>) {
+    let count=stops.len()
+    out.push(" /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [")
+    for i in 1..count {
+        out.push("<< /FunctionType 2 /Domain [0 1] /C0 ")
+        // A fully transparent endpoint borrows the opposite hue so that a
+        // fade to transparent does not acquire a black fringe.
+        rgb_array(mut out,if colors[i-1]==CLEAR { colors[i] } else { colors[i-1] })
+        out.push(" /C1 ")
+        rgb_array(mut out,if colors[i]==CLEAR { colors[i-1] } else { colors[i] })
+        out.push(" /N 1 >> ")
+    }
+    out.push("] /Bounds [")
+    for i in 1..count-1 { space_num(mut out,(stops[i]-stops[0])/(stops[count-1]-stops[0])) }
+    out.push(" ] /Encode [")
+    for i in 1..count { out.push("0 1 ") }
+    out.push("] >> >> ")
+}

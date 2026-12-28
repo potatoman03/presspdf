@@ -1,0 +1,196 @@
+namespace presspdf
+
+struct Raster {
+    width: u32
+    height: u32
+    bytes: Vec<u8>
+    mask: Vec<u8> = []
+    jpeg: bool = false
+    orientation:u64=1
+    gray: bool = false
+    predictor: bool = false
+}
+
+// Keep the original PNG zlib stream if the PDF predictor can describe it.
+fn from_png(data:[u8],header:image.Header,caps:image.Caps) -> Raster fails { Unsupported } {
+    if data.len()<33 || data[24]>8 { fail Unsupported {reason:"Use the browser for high bit depth PNGs"} }
+    let alpha=data[25]==4 || data[25]==6
+    let direct = data[24]==8 && (data[25]==0 || data[25]==2 || alpha) && data[28]==0
+    let compressed=std.bytes.Bytes.new()
+    let pos:u64=8
+    let ended=false
+    let chunks:u64=0
+    let after_data=false
+    while pos+12<=data.len() {
+        let len=std.bytes.load_u32_be(data,pos).to_u64()
+        if pos+len+12>data.len() { fail Unsupported {reason:"Truncated PNG"} }
+        let kind = data[pos+4..pos+8]
+        chunks+=1
+        if chunks>caps.max_chunks || std.hash.crc32(data[pos+4..pos+len+8])!=dword(data,pos+len+8) {
+            fail Unsupported {reason:"Invalid PNG chunk or checksum"}
+        }
+        if chunks==1 && (!std.bytes.eq(kind,"IHDR") || len!=13) || chunks>1 && std.bytes.eq(kind,"IHDR") {
+            fail Unsupported {reason:"Invalid PNG header"}
+        }
+        if std.bytes.eq(kind,"IEND") {
+            if len!=0 { fail Unsupported {reason:"Invalid PNG trailer"} }
+            ended=true
+            break
+        }
+        if !compressed.is_empty() && !std.bytes.eq(kind,"IDAT") { after_data=true }
+        if std.bytes.eq(kind,"IDAT") && after_data { fail Unsupported {reason:"Nonconsecutive IDAT chunks"} }
+        if kind[0]<97 && !std.bytes.eq(kind,"IHDR") && !std.bytes.eq(kind,"IDAT") && !std.bytes.eq(kind,"PLTE") {
+            fail Unsupported {reason:"Unsupported critical PNG chunk"}
+        }
+        if std.bytes.eq(kind,"acTL") || std.bytes.eq(kind,"iCCP") || std.bytes.eq(kind,"eXIf") {
+            fail Unsupported {reason:"Use the browser for animated, profiled or oriented PNGs"}
+        }
+        if std.bytes.eq(kind,"tRNS") { direct=false }
+        if direct && std.bytes.eq(kind,"IDAT") { compressed.push_bytes(data[pos+8..pos+len+8]) }
+        pos+=len+12
+    }
+    if !ended { fail Unsupported {reason:"Truncated PNG"} }
+    if direct && !compressed.is_empty() {
+        let colors:u64=if data[25]==0 || data[25]==4 { 1 } else { 3 }
+        let stride=header.w.to_u64()*(colors+if alpha { 1u64 } else { 0u64 })+1
+        let n=stride*header.h.to_u64()
+        // Validate every row, its predictor and the zlib checksum. The PDF
+        // viewer applies the filters, so rebuilding RGB planes here is wasted work.
+        let rows=scan_png(compressed.view_of(),n,stride)?
+        if alpha { return split_planes(rows.view_of(),header,colors) }
+        return Raster {width:header.w,height:header.h,bytes:std.bytes.Bytes.into_vec(move compressed),gray:colors==1,predictor:true}
+    }
+    let decoded=image.png_decode(data,caps,.Libpng) ?? fail Unsupported {reason:"PNG decode failed"}
+    rgba(decoded)
+}
+
+fn rgba(decoded:image.Image) -> Raster {
+    let pixels=decoded.w.to_u64()*decoded.h.to_u64()
+    let rgb=std.bytes.Bytes.with_capacity(pixels*3)
+    let alpha=std.bytes.Bytes.with_capacity(pixels)
+    let transparent=false
+    for i in 0..pixels {
+        let p=i*4
+        rgb.push_byte(decoded.pixels[p])
+        rgb.push_byte(decoded.pixels[p+1])
+        rgb.push_byte(decoded.pixels[p+2])
+        let a=decoded.pixels[p+3]
+        alpha.push_byte(a)
+        if a!=255 { transparent=true }
+    }
+    let mask: Vec<u8> = if transparent { std.compress.deflate.deflate_zlib_level(alpha.view_of(),1) } else { [] }
+    let bytes=std.compress.deflate.deflate_zlib_level(rgb.view_of(),1)
+    Raster {width:decoded.w,height:decoded.h,bytes,mask}
+}
+
+fn raster(src: str, budget: u64) -> Raster fails { Unsupported } {
+    let head=src.find(",") ?? src.len()
+    if head>40 || head==src.len() { fail Unsupported {reason:"Native images need base64 data URLs"} }
+    let mime=std.text.ascii_lower_str(src[0..head].clone())
+    if mime!="data:image/png;base64" && mime!="data:image/jpeg;base64" && mime!="data:image/jpg;base64" &&
+        mime!="data:image/webp;base64" && mime!="data:image/gif;base64" && mime!="data:image/bmp;base64" {
+        fail Unsupported {reason:"Use an embedded PNG, JPEG, static GIF, WebP or BMP"}
+    }
+    let raw=std.enc.base64_decode_vec(src[head+1..src.len()],.Standard) ?? fail Unsupported {reason:"Invalid base64 image"}
+    let caps=image.Caps {max_pixels:budget}
+    let .Some(header) = image.probe(raw.view_of(),caps) else { fail Unsupported {reason:"Invalid image or pixel limit exceeded"} }
+    if header.format is .Gif && mime=="data:image/gif;base64" {
+        let reader=image.gif_open(raw.view_of(),caps) ?? fail Unsupported {reason:"Invalid GIF header"}
+        let frame=image.gif_next(raw.view_of(),mut reader) ?? fail Unsupported {reason:"Invalid GIF data"}
+        if frame is .None { fail Unsupported {reason:"Missing GIF image"} }
+        let extra=image.gif_next(raw.view_of(),mut reader) ?? fail Unsupported {reason:"Invalid GIF trailer"}
+        if extra is .Some(_) { fail Unsupported {reason:"Animated GIF needs a browser"} }
+        return rgba(reader.frame())
+    }
+    if header.format is .Webp && mime=="data:image/webp;base64" || header.format is .Bmp && mime=="data:image/bmp;base64" {
+        if header.format is .Webp && raw.len()>=21 && std.bytes.eq(raw[12..16],"VP8X") && (raw[20]&42)!=0 {
+            fail Unsupported {reason:"Animated, profiled or oriented WebP needs a browser"}
+        }
+        let decoded=image.decode(raw.view_of(),caps) ?? fail Unsupported {reason:"Invalid raster image"}
+        return rgba(decoded)
+    }
+    if header.format is .Png && mime=="data:image/png;base64" {
+        return from_png(raw.view_of(),header,caps)?
+    }
+    if header.format is .Jpeg && (mime=="data:image/jpeg;base64" || mime=="data:image/jpg;base64") && (header.channels==1 || header.channels==3) {
+        // Validate the scan and dimensions before embedding the original DCT stream.
+        let data=raw.view_of()
+        let orientation:u64=1
+        let pos: u64=2
+        while pos+4<=data.len() && data[pos]==255 {
+            let marker=data[pos+1]
+            if marker==218 { break }
+            if marker==226 { fail Unsupported {reason:"Use the browser for color-profiled JPEGs"} }
+            let len=std.bytes.load_u16_be(data,pos+2).to_u64()
+            if len<2 || pos+2+len>data.len() { fail Unsupported {reason:"Invalid JPEG segment"} }
+            if marker==225 { orientation=exif_orientation(data[pos+4..pos+2+len])? }
+            pos+=2+len
+        }
+        if data.len()<4 || data[data.len()-2]!=255 || data[data.len()-1]!=217 { fail Unsupported {reason:"Missing JPEG end marker"} }
+        if !scan_baseline(data,header)? {
+            let samples:Vec<u8>=[]
+            let _=image.decode_jpeg_into(data,caps,image.JpegOptions {scale:1},mut samples) ?? fail Unsupported {reason:"JPEG scan decode failed"}
+        }
+        return Raster {width:header.w,height:header.h,bytes:move raw,gray:header.channels==1,jpeg:true,orientation}
+    }
+    fail Unsupported {reason:"Unsupported image format"}
+}
+
+// Read only the orientation field in the first TIFF IFD. Preserve metadata
+// in the DCT stream and express the rotation/reflection in the PDF matrix.
+fn exif_short(b:[u8],p:u64,little:bool) -> u64 {
+    if little { std.bytes.load_u16_le(b,p).to_u64() } else { word(b,p) }
+}
+
+fn exif_long(b:[u8],p:u64,little:bool) -> u64 {
+    if little { std.bytes.load_u32_le(b,p).to_u64() } else { dword(b,p) }
+}
+
+fn exif_orientation(app:[u8]) -> u64 fails { Unsupported } {
+    if app.len()<14 || !std.bytes.eq(app[0..4],"Exif") || app[4]!=0 || app[5]!=0 {
+        fail Unsupported {reason:"Use the browser for non-EXIF JPEG metadata"}
+    }
+    let t=app[6..app.len()]
+    let little=std.bytes.eq(t[0..2],"II")
+    if !little && !std.bytes.eq(t[0..2],"MM") || exif_short(t,2,little)!=42 {
+        fail Unsupported {reason:"Invalid JPEG byte order"}
+    }
+    let p=exif_long(t,4,little)
+    if p<8 || p+2>t.len() { fail Unsupported {reason:"Invalid EXIF directory"} }
+    let n=exif_short(t,p,little)
+    if p+2+n*12>t.len() { fail Unsupported {reason:"Truncated EXIF directory"} }
+    for i in 0..n {
+        let pos=p+2+12*i
+        if exif_short(t,pos,little)==274 {
+            let v=exif_short(t,pos+8,little)
+            if exif_short(t,pos+2,little)!=3 || exif_long(t,pos+4,little)!=1 || v<1 || v>8 {
+                fail Unsupported {reason:"Invalid EXIF orientation"}
+            }
+            return v
+        }
+    }
+    1
+}
+
+fn natural_width(img:Raster) -> f64 {
+    if img.orientation>=5 { img.height.to_f64() } else { img.width.to_f64() }
+}
+
+fn natural_height(img:Raster) -> f64 {
+    if img.orientation>=5 { img.width.to_f64() } else { img.height.to_f64() }
+}
+
+fn image_transform(mut out:str,orientation:u64,x:f64,y:f64,w:f64,h:f64) {
+    quad(mut out,w,0.0,0.0,h," ")
+    pair(mut out,x,y," cm\n")
+    out.push(match orientation {
+        2 => "-1 0 0 -1 1 1",
+        3 => "-1 0 0 1 1 0",
+        4 => "1 0 0 1 0 0",
+        5 => "0 1 -1 0 1 0",
+        6 => "0 1 1 0 0 0",
+        7 => "0 -1 1 0 0 1",
+        8 => "0 -1 -1 0 1 1",
+        _ => "1 0 0 -1 0 1",
+    })
+}

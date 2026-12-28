@@ -1,0 +1,454 @@
+namespace presspdf
+
+struct Selector {
+    tag: str = ""
+    cls: str = ""
+    extra:Vec<str>=[]
+    ident: str = ""
+    child: str = ""
+    nth:Nth=Nth {}
+    direct: bool = false
+}
+
+struct Rule {
+    parts: Vec<Selector> = []
+    properties: Vec<Declaration> = []
+    order: u64 = 0
+    custom:bool=false
+}
+
+fn parse_rule(selector: str, body: str, index: u64) -> Rule fails { Unsupported } {
+    let rule = Rule {properties:declarations(body)?,order:index}
+    for prop in rule.properties { if prop.key.starts_with("--") { rule.custom=true } }
+    let direct = false
+    let selector_text = selector_tokens(selector)?
+    for item in selector_text.split_whitespace() {
+        if item==">" {
+            direct = true
+            continue
+        }
+        let part = Selector {direct}
+        direct=false
+        let i: u64 = 0
+        while i<item.len() {
+            let c = item.byte(i)
+            let begin = if c==46 || c==35 || c==58 { i+1 } else { i }
+            i=begin
+            while i<item.len() && item.byte(i)!=46 && item.byte(i)!=58 && item.byte(i)!=35 { i+=1 }
+            if i==begin { fail Unsupported {reason:"Unsupported selector: $selector"} }
+            let name = item[begin..i].clone()
+            if name.contains("[") || (c!=58 && name.contains("+")) || name.contains("~") {
+                fail Unsupported {reason:"Unsupported selector: $selector"}
+            }
+            if c==46 {
+                if part.cls.is_empty() { part.cls = move name }
+                else { part.extra.push(move name) }
+                rule.order+=10000000
+            } else if c==35 {
+                part.ident = move name
+                rule.order+=1000000000
+            } else if c==58 {
+                if !part.child.is_empty() { fail Unsupported {reason:"Combined pseudo classes"} }
+                if name.starts_with("nth-child(") || name.starts_with("nth-last-child(") {
+                    if name!="nth-child(odd)" && name!="nth-child(even)" {
+                        if name=="nth-last-child(odd)" { part.nth=Nth {step:2,offset:1,reverse:true} }
+                        else if name=="nth-last-child(even)" { part.nth=Nth {step:2,offset:0,reverse:true} }
+                        else { part.nth=parse_nth(name)? }
+                    }
+                } else if name!="root" && name!="first-child" && name!="last-child" && name!="only-child" {
+                    fail Unsupported {reason:"Unsupported pseudo class: $name"}
+                }
+                part.child=move name
+                rule.order+=10000000
+            } else if name!="*" {
+                part.tag=std.text.ascii_lower_str(name)
+                rule.order+=100000
+            }
+        }
+        rule.parts.push(move part)
+    }
+    if rule.parts.is_empty() || direct || rule.parts.len()>64 { fail Unsupported {reason:"Malformed selector"} }
+    rule
+}
+
+fn stylesheets(css: str,mut rules: Vec<Rule>,mut tree: Tree,level: u64) fails { Unsupported } {
+    if level>8 { fail Unsupported {reason:"CSS nesting limit"} }
+    let pos: u64 = 0
+    while pos<css.len() {
+        let left = css.find_from("{",pos) ?? css.len()
+        let head = css[pos..left].trim()
+        if left==css.len() && head.is_empty() { break }
+        if left==css.len() || head.is_empty() { fail Unsupported {reason:"Malformed stylesheet"} }
+        let depth: u64 = 1
+        let right=left+1
+        while right<css.len() {
+            let b=css.byte(right)
+            if b==123 { depth+=1 }
+            if b==125 {
+                depth-=1
+                if depth==0 { break }
+            }
+            right+=1
+        }
+        if right==css.len() { fail Unsupported {reason:"Unclosed CSS rule"} }
+        let body=css[left+1..right].trim()
+        pos=right+1
+        if head=="@font-face" { add_face(mut tree.fonts,body)? }
+        else if head=="@page" || head=="@page :first" || head=="@page:first" {
+            page_rule(mut tree,body,head!="@page")?
+        } else if head.starts_with("@media ") {
+            if printable(head[7..head.len()].trim(),tree.viewport,tree.viewport_h)? {
+                stylesheets(body,mut rules,mut tree,level+1)?
+            }
+        } else if head.starts_with("@") {
+            fail Unsupported {reason:"Use the browser for $head"}
+        } else {
+            for selector in head.split(",") {
+                let rule = parse_rule(selector,body,rules.len())?
+                if rule.custom { tree.custom=true }
+                rules.push(move rule)
+                if rules.len()>4096 { fail Unsupported {reason:"CSS rule limit exceeded"} }
+            }
+        }
+    }
+}
+
+fn matches(nodes: Vec<Node>,id:u64,p: Selector) -> bool {
+    let n = nodes[id]
+    if !p.tag.is_empty() && p.tag!=n.tag { return false }
+    if !p.ident.is_empty() && p.ident!=n.ident { return false }
+    if !p.cls.is_empty() && p.cls!=n.cls {
+        if n.cls.is_empty() || !n.cls.split_whitespace().contains(p.cls) { return false }
+    }
+    for extra in p.extra { if !n.cls.split_whitespace().contains(extra) { return false } }
+    if p.child=="root" { return n.tag=="html" }
+    if p.child.is_empty() { return true }
+    if p.child=="first-child" { return n.ordinal==1 }
+    if p.child=="last-child" { return n.ordinal==nodes[n.parent].count }
+    if p.child=="nth-child(odd)" { return n.ordinal%2==1 }
+    if p.child=="nth-child(even)" { return n.ordinal%2==0 }
+    if p.child=="only-child" { return nodes[n.parent].count==1 }
+    nth_match(n.ordinal,nodes[n.parent].count,p.nth)
+}
+
+fn selector_matches(nodes: Vec<Node>,id: u64,parts: Vec<Selector>) -> bool {
+    let k = parts.len()-1
+    let j=id
+    if !matches(nodes,j,parts[k]) { return false }
+    while k>0 {
+        let direct=parts[k].direct
+        k-=1
+        j=nodes[j].parent
+        while j!=0 && !matches(nodes,j,parts[k]) {
+            if direct { return false }
+            j=nodes[j].parent
+        }
+        if j==0 { return false }
+    }
+    true
+}
+
+fn user_agent(n: Node,f: Face) -> Style fails { Unsupported } {
+    let s = Style {face:f}
+    let tag = n.tag
+    let lang=if n.attrs.is_empty() { "" } else { std.text.ascii_lower_str(attr(n,"lang")) }
+    if !lang.is_empty() { s.face.turkic=lang=="tr" || lang=="az" || lang.starts_with("tr-") || lang.starts_with("az-") }
+    match tag {
+        "style"|"head"|"title"|"meta"|"link" => s.display=.Hidden,
+        "caption" => s.face.align=1,
+        "dd" => s.margin.left=30.0,
+        "dl" => s.margin=Edges {top:f.size,bottom:f.size},
+        "input"|"progress"|"meter"|"select" => {
+            s.display=if tag=="input" && attr(n,"type")=="hidden" { Display.Hidden } else { Display.Inline }
+            if tag=="select" || tag=="input" {
+                s.face.family=0
+                s.face.serif=false
+                s.face.mono=false
+                s.face.size=10.0
+                s.face.ink=0
+            }
+        },
+        "body" => s.margin=Edges {top:6.0,right:6.0,bottom:6.0,left:6.0},
+        "table" => {
+            s.display=.Table
+            s.table_auto=true
+            s.separate=true
+            s.gap=1.5
+            s.gap_y=1.5
+        },
+        "p"|"ol"|"ul" => {
+            s.margin=Edges {top:f.size,bottom:f.size}
+            if tag!="p" { s.pad.left=30.0 }
+        },
+        "pre" => {
+            s.face.pre=true
+            s.face.nowrap=true
+            s.face.mono=true
+            s.face.serif=false
+            s.face.family=0
+            s.margin=Edges {top:f.size,bottom:f.size}
+        },
+        "figure"|"blockquote" => s.margin=Edges {top:f.size,right:30.0,bottom:f.size,left:30.0},
+        "h1"|"h2"|"h3"|"h4"|"h5"|"h6" => {
+            let scale = match tag { "h1"=>2.0, "h2"=>1.5, "h3"=>1.17, "h4"=>1.0, "h5"=>0.83, _=>0.67 }
+            let margin = match tag { "h1"=>0.67, "h2"=>0.83, "h3"=>1.0, "h4"=>1.33, "h5"=>1.67, _=>2.33 }
+            s.face.size=f.size*scale
+            s.face.bold=true
+            s.margin=Edges {top:s.face.size*margin,bottom:s.face.size*margin}
+        },
+        "b"|"strong"|"em"|"i"|"code"|"u"|"s"|"span"|"a"|"br"|"small"|"mark"|"abbr"|"del"|"ins"|"kbd"|"samp"|"label"|"sub"|"sup" => {
+            s.display=.Inline
+            if tag=="b" || tag=="strong" { s.face.bold=true }
+            if tag=="em" || tag=="i" { s.face.italic=true }
+            if tag=="u" || tag=="a" || tag=="ins" { s.face.underline=true }
+            if tag=="mark" {
+                s.face.ink=0
+                s.bg=16776960
+            }
+            if tag=="sub" || tag=="sup" {
+                s.face.size*=0.833333
+                s.face.lift+=if tag=="sup" { f.size/3.0+0.75 } else { -f.size*0.2-0.75 }
+            }
+            if tag=="a" { s.face.ink=238 }
+            if tag=="s" || tag=="del" { s.face.strike=true }
+            if tag=="code" || tag=="kbd" || tag=="samp" {
+                s.face.mono=true
+                s.face.serif=false
+                s.face.family=0
+            }
+            if tag=="small" { s.face.size*=0.833333 }
+        },
+        "th"|"td" => {
+            s.pad=Edges {top:0.75,right:0.75,bottom:0.75,left:0.75}
+            if tag=="th" {
+                s.face.bold=true
+                s.face.align=1
+            }
+            for a in n.attrs {
+                if a.key=="colspan" { s.col_span=span_value(a.value)? }
+                if a.key=="rowspan" { s.row_span=span_value(a.value)? }
+            }
+        },
+        "hr" => {
+            s.top=Line {size:0.75,color:8947848}
+            s.margin=Edges {top:f.size/2.0,bottom:f.size/2.0}
+        },
+        "img"|"svg" => {
+            s.compact=true
+            let w = attr(n,"width")
+            let h = attr(n,"height")
+            if !w.is_empty() {
+                s.width=if w.ends_with("%") || w.ends_with("px") { dimension(w,f.size)? } else { Dimension {pt:number(w)?*0.75,set:true} }
+            }
+            if !h.is_empty() {
+                s.height=if h.ends_with("px") { dimension(h,f.size)? } else { Dimension {pt:number(h)?*0.75,set:true} }
+            }
+        },
+        _ => {},
+    }
+    s
+}
+
+fn uncomment(raw:str) -> str fails { Unsupported } {
+    let start: u64 = 0
+    let out = ""
+    while start<raw.len() {
+        let left = raw.find_from("/*",start) ?? raw.len()
+        out.push(raw[start..left])
+        if left==raw.len() { break }
+        let end = raw.find_from("*/",left+2) ?? raw.len()
+        if end==raw.len() { fail Unsupported {reason:"Unclosed CSS comment"} }
+        start=end+2
+    }
+    out
+}
+
+// Share style resolution only inside this tree. The hash is a hint. A hit
+// requires an exact match of every selector input and inherited context.
+// Attributes and custom-property scopes always go through the full cascade.
+struct StyleIndex {
+    recent:Vec<u64>=[]
+    owner:Vec<u64>=[]
+    exact_ordinal:bool=false
+}
+
+fn style_index(tree:Tree,rules:Vec<Rule>) -> StyleIndex {
+    if tree.custom || tree.nodes.len()<128 { return StyleIndex {} }
+    let exact=false
+    for rule in rules {
+        for part in rule.parts {
+            let key=part.child
+            if key.starts_with("nth-") && key!="nth-child(odd)" && key!="nth-child(even)" { exact=true }
+        }
+    }
+    StyleIndex {recent:Vec.filled(256,0u64),owner:Vec.filled(tree.nodes.len(),0u64),exact_ordinal:exact}
+}
+
+fn sibling_key(nodes:Vec<Node>,i:u64,exact:bool) -> u64 {
+    let n=nodes[i]
+    if exact { return (nodes[n.parent].count<<32)|n.ordinal }
+    let pos=if n.ordinal==1 { 2u64 } else { n.ordinal%2 }
+    if n.ordinal==nodes[n.parent].count { pos*2+1 } else { pos*2 }
+}
+
+fn style_source(mut index:StyleIndex,nodes:Vec<Node>,i:u64) -> u64 {
+    if index.owner.is_empty() { return i }
+    let n=nodes[i]
+    index.owner[i]=i
+    if !n.attrs.is_empty() || !n.ident.is_empty() || n.tag.is_empty() { return i }
+    let parent=index.owner[n.parent]
+    let siblings=sibling_key(nodes,i,index.exact_ordinal)
+    let hint=n.tag.byte(n.tag.len()-1).to_u64()+n.cls.len()*11+parent*31+siblings*43+n.inline_css.len()*7
+    let slot=hint%256
+    let old=index.recent[slot]
+    if old!=0 {
+        let other=nodes[old]
+        if index.owner[other.parent]==parent && n.tag==other.tag && n.cls==other.cls &&
+            n.inline_css==other.inline_css && sibling_key(nodes,old,index.exact_ordinal)==siblings {
+            index.owner[i]=old
+            return old
+        }
+    }
+    index.recent[slot]=i
+    i
+}
+
+fn cascade(mut tree: Tree) fails { Unsupported } {
+    let css = std.mem.take(mut tree.css)
+    let rules: Vec<Rule> = []
+    stylesheets(uncomment(css)?,mut rules,mut tree,0)?
+    rules.sort_by({a,b => a.order.cmp(b.order)})
+    let lookup=index_rules(rules)
+    let hits:Vec<u64>=[]
+    if tree.custom {
+        for k in 0..rules.len() {
+            if rules[k].parts.len()==1 && rules[k].parts[0].child=="root" && matches(tree.nodes,1,rules[k].parts[0]) { hits.push(k) }
+        }
+        variables(mut tree,0,rules,hits,[])?
+    }
+    let shared_borders=false
+    let flatten=false
+    let groups:Vec<u64>=[]
+    let index=style_index(tree,rules)
+    for i in 1..tree.nodes.len() {
+        if tree.nodes[i].tag=="#" || tree.nodes[i].tag=="margin-box" { continue }
+        let source=style_source(mut index,tree.nodes,i)
+        if source!=i {
+            let reused=tree.nodes[source].style.clone()
+            if reused.display==.Flex || reused.display==.Grid { groups.push(i) }
+            tree.nodes[i].style=move reused
+            continue
+        }
+        let s = user_agent(tree.nodes[i],tree.nodes[tree.nodes[i].parent].style.face)?
+        let tag=tree.nodes[i].tag.clone()
+        if tag=="ul" || tag=="ol" {
+            let ancestor=tree.nodes[i].parent
+            while ancestor>0 {
+                if tree.nodes[ancestor].tag=="ul" || tree.nodes[ancestor].tag=="ol" {
+                    s.margin=Edges {}
+                    break
+                }
+                ancestor=tree.nodes[ancestor].parent
+            }
+        }
+        if tag=="svg" || tag=="g" || tag=="text" {
+            for attr in tree.nodes[i].attrs {
+                match attr.key {
+                    "font-family"|"font-style"|"font-weight"|"color" => property(mut s,attr.key,attr.value,tree.fonts)?,
+                    "font-size" => {
+                        let px=std.num.parse_f64(attr.value) ?? font_size(attr.value,s.face.size)?/0.75
+                        if !(px>0.0 && px<=5000.0) { fail Unsupported {reason:"Invalid SVG font size"} }
+                        s.face.size=px*0.75
+                    },
+                    _ => {},
+                }
+            }
+        }
+        let inline_decls:Vec<Declaration>=[]
+        if !tree.nodes[i].inline_css.is_empty() { inline_decls=declarations(tree.nodes[i].inline_css)? }
+        matching_rules(mut hits,lookup,rules,tree.nodes,i)
+        if tree.custom { variables(mut tree,i,rules,hits,inline_decls)? }
+        let important=false
+        for k in hits {
+            if apply(mut s,rules[k].properties,tree,i,false)? { important=true }
+        }
+        if !inline_decls.is_empty() {
+            if apply(mut s,inline_decls,tree,i,false)? { important=true }
+        }
+        if important {
+            for k in hits { let _=apply(mut s,rules[k].properties,tree,i,true)? }
+            let _=apply(mut s,inline_decls,tree,i,true)?
+        }
+        if !tree.nodes[i].attrs.is_empty() && attr(tree.nodes[i],"hidden")=="1" { s.display=.Hidden }
+        let parent=tree.nodes[i].parent
+        if s.position==2 && s.display==.Inline { s.display=.Block }
+        if s.position==2 && (tree.nodes[parent].style.position==0 || tree.nodes[parent].style.display!=.Block || !s.offset_y.set || !s.offset_x.set) {
+            fail Unsupported {reason:"Absolute boxes require a positioned block parent and offsets"}
+        }
+        if s.position==1 && (s.offset_x.set || s.offset_y.set) {
+            fail Unsupported {reason:"Relative offsets require a browser"}
+        }
+        if (!s.back.is_empty() || group_box(s) || !s.shadow.is_empty()) && (s.display==.Inline || tag=="svg" || tag=="img" || tag=="tr") {
+            fail Unsupported {reason:"Complex backgrounds need a block element"}
+        }
+        s.face.resource=register(mut tree.fonts,s.face)?
+        if s.face.normal { s.face.leading=normal_height(s.face,tree.fonts)/s.face.size }
+        if (tag=="td" || tag=="th") && (s.top.size>0.0 || s.left.size>0.0) { shared_borders=true }
+        if s.display==.Contents {
+            match tag {
+                "div"|"section"|"article"|"main"|"aside"|"span"|"a"|"header"|"footer" => flatten=true,
+                _ => fail Unsupported {reason:"Use the browser for display:contents on this element"},
+            }
+        }
+        if s.display==.Flex || s.display==.Grid { groups.push(i) }
+        tree.nodes[i].style=move s
+    }
+    if flatten { flatten_contents(mut tree)? }
+    for i in groups {
+        for k in 0..tree.nodes[i].children.len() {
+            let child=tree.nodes[i].children[k]
+            if tree.nodes[child].tag!="#" {
+                if tree.nodes[child].style.display==.Inline { tree.nodes[child].style.display=.Block }
+                continue
+            }
+            if tree.nodes[child].text.trim().is_empty() { continue }
+            let wrapper=tree.nodes.len()
+            let owner=tree.nodes[child].parent
+            let style=Style {face:tree.nodes[owner].style.face}
+            let anchor=tree.nodes[owner].anchor
+            tree.nodes.push(Node {tag:"anonymous",style:move style,children:[child],parent:i,anchor})
+            tree.nodes[i].children[k]=wrapper
+            tree.nodes[child].parent=wrapper
+        }
+    }
+    collapse_margins(mut tree)
+    if shared_borders {
+        for i in 1..tree.nodes.len() {
+            if tree.nodes[i].style.display==.Table && !tree.nodes[i].style.separate { collapse_borders(mut tree,i)? }
+        }
+    }
+}
+
+// Build the box tree after the cascade. Selector matching and inheritance
+// use the original element tree, including the now boxless parents.
+fn flatten_contents(mut tree:Tree) fails { Unsupported } {
+    let i=tree.nodes.len()
+    while i>1 {
+        i-=1
+        let found=false
+        for k in tree.nodes[i].children {
+            if tree.nodes[k].style.display==.Contents { found=true }
+        }
+        if !found { continue }
+        if tree.nodes[i].style.display==.Table || tree.nodes[i].tag=="tr" {
+            fail Unsupported {reason:"Anonymous table boxes need a browser"}
+        }
+        let new_children:Vec<u64>=[]
+        for k in tree.nodes[i].children {
+            if tree.nodes[k].style.display==.Contents {
+                for j in tree.nodes[k].children { new_children.push(j) }
+            } else { new_children.push(k) }
+        }
+        tree.nodes[i].children=move new_children
+    }
+}

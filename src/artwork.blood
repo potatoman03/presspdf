@@ -1,0 +1,96 @@
+namespace presspdf
+
+struct Label {
+    font:u64
+    value:str
+}
+
+struct Artwork {
+    ops:str
+    viewport:Viewport
+    w:f64
+    h:f64
+    stretch:bool=false
+}
+
+fn svg_data(src:str) -> str fails { Unsupported } {
+    let end=src.find(",") ?? fail Unsupported {reason:"SVG data URL needs a payload"}
+    let kind=std.text.ascii_lower_str(src[0..end].clone())
+    let text=""
+    if kind=="data:image/svg+xml;base64" || kind=="data:image/svg+xml;charset=utf-8;base64" {
+        let bytes=std.enc.base64_decode_vec(src[end+1..src.len()],.Standard) ?? fail Unsupported {reason:"Invalid SVG base64"}
+        text=std.Vec.into_str(move bytes) ?? fail Unsupported {reason:"Expected SVG in UTF-8"}
+    } else if kind=="data:image/svg+xml" || kind=="data:image/svg+xml;charset=utf-8" || kind=="data:image/svg+xml;utf8" {
+        std.enc.push_percent_decode(mut text,src[end+1..src.len()]) ?? fail Unsupported {reason:"Invalid SVG data URL"}
+    } else { fail Unsupported {reason:"Unsupported SVG encoding"} }
+    let content=text.trim()
+    if content.starts_with("<?xml ") {
+        let stop=content.find("?>") ?? fail Unsupported {reason:"Truncated XML declaration"}
+        return content[stop+2..content.len()].trim().clone()
+    }
+    content.clone()
+}
+
+fn illustration(mut scene:Scene,nodes:Vec<Node>,id:u64,external:bool) -> u64 fails { Unsupported } {
+    let n=nodes[id]
+    let view=svg_view(n)?
+    let ops=""
+    svg_draw(mut ops,mut scene,nodes,id,Brush {})?
+    let w=view.w*0.75
+    let h=view.h*0.75
+    if external {
+        if n.style.width.fraction!=0.0 || n.style.height.fraction!=0.0 { fail Unsupported {reason:"Relative SVG dimensions need a browser"} }
+        if n.style.width.set { w=n.style.width.pt }
+        if n.style.height.set { h=n.style.height.pt }
+        if n.style.width.set && !n.style.height.set { h=w*view.h/view.w }
+        if n.style.height.set && !n.style.width.set { w=h*view.w/view.h }
+    }
+    let mode=attr(n,"preserveaspectratio")
+    if !mode.is_empty() && mode!="none" && mode!="xMidYMid meet" && mode!="xMidYMid" {
+        fail Unsupported {reason:"Unsupported SVG aspect ratio"}
+    }
+    let index=scene.art.len()
+    scene.art.push(Artwork {ops:move ops,viewport:view,w,h,stretch:mode=="none"})
+    index
+}
+
+// An image is its own SVG document. No host selectors, DOM IDs or file
+// access cross into it. Only registered PDF font resources are shared.
+fn external_svg(mut scene:Scene,src:str) -> u64 fails { Unsupported } {
+    let prior=scene.icons.get_str(src) ?? scene.art.len()
+    if prior<scene.art.len() { return prior }
+    let xml=svg_data(src)?
+    if !xml.starts_with("<svg") && !xml.starts_with("<!--") { fail Unsupported {reason:"Expected an SVG image"} }
+    let t=parse(xml)?
+    if !t.css.is_empty() || t.nodes[2].count!=0 || t.nodes[3].count!=1 {
+        fail Unsupported {reason:"Complex SVG images need a browser"}
+    }
+    let root:u64=0
+    for child in t.nodes[3].children {
+        if t.nodes[child].tag=="svg" { root=child }
+        else if t.nodes[child].tag!="#" || !t.nodes[child].text.trim().is_empty() { fail Unsupported {reason:"Expected one SVG root"} }
+    }
+    if root==0 { fail Unsupported {reason:"Missing SVG root"} }
+    t.fonts.active=std.mem.take(mut scene.fonts.active)
+    cascade(mut t)?
+    scene.fonts.active=std.mem.take(mut t.fonts.active)
+    let index=illustration(mut scene,t.nodes,root,true)?
+    let _=scene.icons.ensure_str(src,index)
+    index
+}
+
+fn draw_art(mut out:str,art:Artwork,x:f64,y:f64,w:f64,h:f64,fit:u8) {
+    let v=art.viewport
+    let sx=w/v.w
+    let sy=h/v.h
+    if !art.stretch || fit!=0 {
+        sx=if fit==2 { larger(sx,sy) } else { smaller(sx,sy) }
+        sy=sx
+    }
+    out.push("q ")
+    quad(mut out,x,y,w,h," re W n\n")
+    quad(mut out,sx,0.0,0.0,sy," ")
+    pair(mut out,x+(w-v.w*sx)*0.5-v.x*sx,y+(h-v.h*sy)*0.5-v.y*sy," cm\n")
+    out.push(art.ops)
+    out.push("Q\n")
+}

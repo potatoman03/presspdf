@@ -1,0 +1,31 @@
+{
+  "name": "presspdf",
+  "version": "0.3.0",
+  "description": "HTML to PDF with checked Chromium printing and a standalone Blood renderer for static documents",
+  "private": true,
+  "type": "module",
+  "main": "./press.mjs",
+  "types": "./press.d.mts",
+  "exports": {
+    ".": { "types": "./press.d.mts", "default": "./press.mjs" },
+    "./native": { "types": "./native.d.mts", "default": "./native.mjs" },
+    "./auto": { "types": "./auto.d.mts", "default": "./auto.mjs" },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "presspdf", "*.mjs", "*.d.mts", "LICENSE*.txt", "NOTICES.md",
+    "examples/assets/OFL-IBM-Plex.txt"
+  ],
+  "bin": {
+    "presspdf": "./presspdf",
+    "presspdf-print": "./print.mjs"
+  },
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "build": "blood build --release --opt 3 --lto full -o presspdf",
+    "test": "node tests/run.mjs",
+    "test:node": "node tests/native.mjs && node tests/local.mjs && node tests/browser.mjs",
+    "test:types": "tsc --ignoreConfig --noEmit --skipLibCheck --strict --module nodenext --target es2022 tests/typing.mts"
+  },
+  "dependencies": { "puppeteer": "26.3.0" }
+}

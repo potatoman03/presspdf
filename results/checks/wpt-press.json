@@ -1,0 +1,1157 @@
+{
+  "dpi": 144,
+  "documents": {
+    "backgrounds-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "backgrounds-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "backgrounds-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "backgrounds-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "break-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "break-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "break-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "break-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "color-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "color-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "color-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "color-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "display-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "display-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "display-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "display-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "flexbox-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "flexbox-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "flexbox-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "flexbox-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "grid-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "grid-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "grid-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "grid-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "images-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "images-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "images-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "images-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "multicol-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "multicol-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "multicol-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "multicol-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "overflow-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "overflow-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "overflow-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "overflow-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "page-1": {
+      "pages": [
+        6,
+        6
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 6,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "page-2": {
+      "pages": [
+        4,
+        4
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 4,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "page-3": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 2,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "page-4": {
+      "pages": [
+        4,
+        4
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 4,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "position-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "position-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "position-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "position-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "sizing-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "sizing-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "sizing-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "sizing-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "tables-1": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 2,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "tables-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "tables-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "tables-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "text-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "text-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "text-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "text-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "transforms-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "transforms-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "transforms-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "transforms-4": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "writing-modes-1": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "writing-modes-2": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "writing-modes-3": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "writing-modes-4": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 2,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    }
+  }
+}

@@ -1,0 +1,437 @@
+{
+  "dpi": 144,
+  "documents": {
+    "micro-box-model": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-flexbox": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-grid": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-media-svg": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-paged-media": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 3,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-tables": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 2,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-turkish-utf8": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-typography": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-ua-defaults": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "micro-visuals": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-catalog": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-invoice": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-multilingual": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-report": {
+      "pages": [
+        4,
+        4
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 4,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-resume": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-showcase": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 3,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-spec": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 3,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-stress100": {
+      "pages": [
+        101,
+        101
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 101,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-stress50": {
+      "pages": [
+        51,
+        51
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 51,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-telemetry": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "preset-ticket": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "report-a-annual-all-elements": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 3,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "report-b-image-catalog": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    },
+    "report-c-telemetry-lab": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 1,
+      "pixelIdentical": true,
+      "exact": true,
+      "differentPixels": 0,
+      "changedPct": 0.0,
+      "meanAbsError": 0.0,
+      "maxError": 0
+    }
+  }
+}

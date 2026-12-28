@@ -1,0 +1,63 @@
+@font-face {
+  font-family: "Atlas Sans";
+  font-weight: 400;
+  src: url("../assets/IBMPlexSans-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Atlas Sans";
+  font-weight: 700;
+  src: url("../assets/IBMPlexSans-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Atlas Mono";
+  src: url("../assets/IBMPlexMono-Regular.ttf") format("truetype");
+}
+@page {
+  size: A4;
+  margin: 16mm 15mm 19mm;
+  @bottom-left { content: "SOUNDINGS    /    FIELD ATLAS"; font: 10px "Atlas Mono"; color: #254b50; }
+  @bottom-right { content: counter(page, decimal-leading-zero) "   /   " counter(pages, decimal-leading-zero); font: 10px "Atlas Mono"; color: #254b50; }
+}
+:root { --ink: #10383b; --quiet:#456462; --accent: #c6402a; --rule:#b9ceca; }
+* { box-sizing:border-box; }
+body { margin:0; font: 15px/1.45 "Atlas Sans", sans-serif; color:var(--ink); }
+header, .caption, .reg, .reading {display:flex;align-items:center;justify-content:space-between;}
+header {padding-bottom:15px;border-bottom:2px solid;}
+header span {display:flex;align-items:center;gap:9px;font-size:24px;font-weight:700;letter-spacing:-1px;}
+header img {width:34px;}
+code,.caption,.label,th {font:11px/1.4 "Atlas Mono", monospace;letter-spacing:.4px;}
+h1,h2,h3,p,figure {margin:0}
+h1 {font-size:64px;line-height:1;letter-spacing:-3px;margin:35px 0 12px;}
+h2 {font-size:30px;line-height:1.2;letter-spacing:-1px;}
+h3 {font-size:19px;margin:12px 0 6px;}
+.intro {font-size:19px;line-height:1.38;max-width:570px;color:var(--quiet);}
+.map {margin:26px 0 10px;position:relative;height:292px;background:#14464b url("../assets/relief.png") center/cover;border-radius:12px;overflow:hidden;}
+.map svg {position:absolute;inset:0;width:100%;height:100%}
+.map strong {position:absolute;right:16px;bottom:16px;font:11px "Atlas Mono";background:#ffffffec;padding:9px 12px;border-radius:5px;}
+.caption {color:var(--quiet);}
+.grid {display:grid;grid-template-columns:1.1fr 1fr;gap:30px;margin-top:31px;}
+.label {color:var(--accent);text-transform:uppercase;font-weight:700;}
+p {margin:8px 0;}
+.reg {align-items:flex-start;border-top:1px solid var(--rule);padding:15px 0;}
+.reg div {width:calc(100% - 44px);}
+.reg b {font:14px "Atlas Mono";color:var(--accent);}
+canvas {display:block;width:100%;height:auto;margin:16px 0 9px;}
+.next {break-before:page;}
+.next h2 {margin-top:32px;}
+.photo {display:grid;grid-template-columns:1fr 1.5fr;gap:25px;align-items:center;margin:20px 0 36px;}
+.photo img {display:block;width:100%;height:205px;object-fit:cover;border-radius:11px;}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+th,td {padding:13px 10px;text-align:right;border-bottom:1px solid var(--rule);}
+th {background:var(--ink);color:#fff;}
+td:first-child,th:first-child {text-align:left;}
+tr:nth-child(even){background:#edf4ef;}
+.note {margin-top:32px;padding:21px 22px;background:linear-gradient(95deg,#eff5ef,#fff6e6);border-left:4px solid var(--accent);}
+a {color:var(--accent);text-decoration:underline;text-underline-offset:3px;}
+@media screen {
+  body { max-width:800px;margin:22px auto; }
+  .print { display:none; }
+}
+@media print {
+  html { print-color-adjust:exact; }
+  .screen {display:none;}
+}

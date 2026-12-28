@@ -1,0 +1,52 @@
+{
+  "mixed": {
+    "files": 500,
+    "images": 256,
+    "tables": 189,
+    "svgs": 213,
+    "grid": 228,
+    "flex": 320,
+    "sha256": "f429cd03fcc788eece7bda470b8c0ea0339461bc2b2a2a9271883c2335876c02",
+    "uniqueFiles": 500,
+    "tagSequences": 481,
+    "uniqueInlineRasterImages": 3
+  },
+  "heldout": {
+    "files": 200,
+    "images": 92,
+    "tables": 85,
+    "svgs": 93,
+    "grid": 92,
+    "flex": 123,
+    "sha256": "8d75f781904b1794204d1af17c375846f54a1c965fa32f879042a4b7d9ae46c0",
+    "uniqueFiles": 200,
+    "tagSequences": 197,
+    "uniqueInlineRasterImages": 3
+  },
+  "raster": {
+    "files": 96,
+    "images": 96,
+    "tables": 0,
+    "svgs": 0,
+    "grid": 0,
+    "flex": 49,
+    "sha256": "f2742fd08eb3f6c293608ec428c935eac807c83e09ddb661cb070c64fff41e40",
+    "uniqueFiles": 96,
+    "tagSequences": 35,
+    "uniqueInlineRasterImages": 96
+  },
+  "training": {
+    "files": 9000,
+    "images": 4452,
+    "tables": 3902,
+    "svgs": 3937,
+    "grid": 3941,
+    "flex": 5621,
+    "sha256": "4b3186358baee5699fa125ccce5aed097c2e9b2e6f988ee6ae842db8f85cb5fb",
+    "uniqueFiles": 9000,
+    "tagSequences": 7214,
+    "uniqueInlineRasterImages": 3
+  },
+  "identicalTrainingAndTestFiles": 0,
+  "verifiedWPTFiles": 64
+}

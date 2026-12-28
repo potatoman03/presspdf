@@ -1,0 +1,566 @@
+namespace presspdf
+
+fn children(nodes:Vec<Node>,id:u64) -> Vec<u64> fails { Unsupported } {
+    let ids:Vec<u64>=[]
+    for k in nodes[id].children {
+        let n=nodes[k]
+        if n.style.display==.Hidden { continue }
+        if n.tag=="#" {
+            if !n.text.trim().is_empty() { fail Unsupported {reason:"Wrap table or grid text in an element"} }
+        } else { ids.push(k) }
+    }
+    ids
+}
+
+fn joined_margin(a:f64,b:f64) -> f64 {
+    larger(0.0,larger(a,b))+smaller(0.0,smaller(a,b))
+}
+
+// An unobstructed edge lets its child's margin participate in the
+// parent's adjoining margins. Layout roots, table cells, floats and flex
+// or grid items keep their own formatting context.
+fn collapse_margins(mut tree:Tree) {
+    let i=tree.nodes.len()
+    while i>3 {
+        i-=1
+        let n=tree.nodes[i]
+        let s=n.style
+        if n.children.is_empty() || s.display!=.Block || s.clip || s.compact || s.position==2 ||
+            s.float_side!=0 || s.count>1 || n.tag=="td" || n.tag=="th" || n.tag=="tr" ||
+            tree.nodes[n.parent].style.display!=.Block { continue }
+        let first:u64=0
+        let last:u64=0
+        for id in n.children {
+            let c=tree.nodes[id]
+            if c.style.display==.Hidden || c.style.position==2 || c.style.float_side!=0 { continue }
+            if c.tag=="#" && !s.face.pre && skip_space(c.text,0)==c.text.len() { continue }
+            if first==0 { first=id }
+            last=id
+        }
+        if first==0 { continue }
+        let top=tree.nodes[first].style
+        let bottom=tree.nodes[last].style
+        let collapse_bottom=!s.height.set && s.min_height==0.0 && s.pad.bottom+s.bottom.size==0.0 &&
+            !bottom.compact && bottom.display!=.Inline && tree.nodes[last].tag!="#" && bottom.margin.bottom!=0.0
+        if s.pad.top+s.top.size==0.0 && !top.clear && !top.compact && top.display!=.Inline &&
+            tree.nodes[first].tag!="#" && top.margin.top!=0.0 {
+            let margin=joined_margin(s.margin.top,top.margin.top)
+            tree.nodes[i].style.margin.top=margin
+            tree.nodes[first].style.margin.top=0.0
+        }
+        if collapse_bottom {
+            let margin=joined_margin(tree.nodes[i].style.margin.bottom,tree.nodes[last].style.margin.bottom)
+            tree.nodes[i].style.margin.bottom=margin
+            tree.nodes[last].style.margin.bottom=0.0
+        }
+    }
+}
+
+fn outer_width(s:Style,available:f64,default_width:f64) -> f64 {
+    let extra=if s.border_box { 0.0 } else { inset_x(s) }
+    let size=if s.width.set { resolve(s.width,available,0.0)+extra } else { default_width }
+    if s.max_width.set { size=smaller(size,resolve(s.max_width,available,0.0)+extra) }
+    if s.min_width.set { size=larger(size,resolve(s.min_width,available,0.0)+extra) }
+    size
+}
+
+@derive(Copy)
+struct Cell {
+    start: u64
+    end: u64
+    first: u64
+    last: u64
+    height: f64
+    align: u8
+    stretch: bool
+}
+
+fn shift_cell(mut scene:Scene,c:Cell,id:u64,top:f64,h:f64) {
+    let start=c.start
+    if c.stretch && start<c.end && scene.marks[start].kind==.Box && scene.marks[start].id==id {
+        scene.marks[start].h+=h-c.height
+        scene.marks[start].y+=top
+        start+=1
+    }
+    let dy=if c.align==1 || c.align==2 { top+(h-c.height)*c.align.to_f64()*0.5 } else { top }
+    if dy==0.0 { return }
+    for j in start..c.end { scene.marks[j].y+=dy }
+    for j in c.first..c.last {
+        scene.keep[j].start+=dy
+        scene.keep[j].end+=dy
+    }
+}
+
+fn row(mut scene:Scene,nodes:Vec<Node>,parent:u64,ids:[u64],widths:[f64],x:f64,y:f64,gap:f64,table:bool) -> f64 fails { Unsupported } {
+    let s=nodes[parent].style
+    let cells:Vec<Cell>=[]
+    let h=if !table && s.height.set && !s.wrap && s.display==.Flex {
+        larger(0.0,s.height.pt-if s.border_box { inset_y(s) } else { 0.0 })
+    } else { 0.0 }
+    let left=x
+    let base=scene.marks.len()
+    if table && decoration(s) {
+        let total=0.0
+        for width in widths { total+=width }
+        scene.marks.push(Mark {kind:.Box,id:parent,x,y,w:total})
+    }
+    for j in 0..ids.len() {
+        let k=ids[j]
+        let child=nodes[k].style
+        let m=child.margin
+        let start=scene.marks.len()
+        let first=scene.keep.len()
+        let height=flow(mut scene,nodes,k,left+m.left,y+m.top,widths[j]-m.left-m.right,true)?+m.top+m.bottom
+        let align=if table { if child.alignment_set { child.valign } else { 1u8 } }
+            else if child.self_align!=4 { child.self_align } else if !s.alignment_set { 3u8 } else { s.valign }
+        let stretch=table || (align==3 && !child.height.set)
+        cells.push(Cell {start,end:scene.marks.len(),first,last:scene.keep.len(),height,align,stretch})
+        h=larger(h,height)
+        left+=widths[j]+gap
+    }
+    if table && decoration(s) { scene.marks[base].h=h }
+    for i in 0..cells.len() { shift_cell(mut scene,cells[i],ids[i],0.0,h) }
+    protect(mut scene,y,h)
+    h
+}
+
+fn table_rows(nodes:Vec<Node>,id:u64) -> Vec<u64> fails { Unsupported } {
+    let rows:Vec<u64>=[]
+    for k in children(nodes,id)? {
+        if nodes[k].tag=="caption" { continue }
+        if nodes[k].tag=="tr" { rows.push(k) }
+        else if nodes[k].tag=="thead" || nodes[k].tag=="tbody" || nodes[k].tag=="tfoot" {
+            for j in children(nodes,k)? { rows.push(j) }
+        } else { fail Unsupported {reason:"Unsupported table content"} }
+    }
+    rows
+}
+
+// A shared border contributes to the track once. Account for column and
+// row spans when picking the winning edge of adjacent cells.
+fn collapse_borders(mut tree:Tree,table:u64) fails { Unsupported } {
+    let rows=table_rows(tree.nodes,table)?
+    if rows.is_empty() { return }
+    let (items,cols)=place_table(tree.nodes,rows)?
+    let above=Vec.filled(cols,0u64)
+    let left=Vec.filled(rows.len(),0u64)
+    for item in items {
+        let id=item.id
+        let top=tree.nodes[id].style.top.size
+        let edge=tree.nodes[id].style.left.size
+        if item.row>0 && top>0.0 {
+            let shared=true
+            for k in item.col..item.col+item.cols {
+                if above[k]==0 || tree.nodes[above[k]].style.bottom.size<top { shared=false }
+            }
+            if shared { tree.nodes[id].style.top.size=0.0 }
+        }
+        if item.col>0 && edge>0.0 {
+            let shared=true
+            for k in item.row..item.row+item.rows {
+                if left[k]==0 || tree.nodes[left[k]].style.right.size<edge { shared=false }
+            }
+            if shared { tree.nodes[id].style.left.size=0.0 }
+        }
+        for k in item.col..item.col+item.cols { above[k]=id }
+        for k in item.row..item.row+item.rows { left[k]=id }
+    }
+}
+
+fn table_layout(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,w:f64) -> f64 fails { Unsupported } {
+    let rows=table_rows(nodes,id)?
+    if rows.is_empty() { return 0.0 }
+    let s=nodes[id].style
+    let complex=s.table_auto || s.separate
+    for k in rows {
+        if nodes[nodes[k].parent].tag=="tfoot" { complex=true }
+        for child in nodes[k].children {
+            let c=nodes[child].style
+            if c.row_span>1 || c.col_span>1 { complex=true }
+        }
+    }
+    if complex {
+        let (items,cols)=place_table(nodes,rows)?
+        let gap=if s.separate { s.gap } else { 0.0 }
+        let gap_y=if s.separate { s.gap_y } else { 0.0 }
+        let widths=auto_columns(nodes,scene.fonts,items,cols,w-gap*(cols+1).to_f64(),s.table_auto,!s.separate)?
+        return arrange(mut scene,nodes,id,items,widths,rows,x+gap,y+gap_y,gap,gap_y)?+gap_y*2.0
+    }
+    let widths:Vec<f64>=[]
+    let top=y
+    let first=scene.marks.len()
+    let last=first
+    let body=y
+    for k in rows {
+        if nodes[k].tag!="tr" { fail Unsupported {reason:"Table needs rows"} }
+        let ids=children(nodes,k)?
+        if ids.is_empty() { continue }
+        if widths.is_empty() {
+            let edge=table_edge(nodes[ids[0]].style,nodes[ids[ids.len()-1]].style)
+            let left=w-edge
+            let auto:u64=0
+            for cell in ids {
+                let dim=nodes[cell].style.width
+                let width=resolve(dim,w-edge,0.0)
+                if width<=0.0 { auto+=1 } else { left-=width }
+                widths.push(width)
+            }
+            if left< -0.1 { fail Unsupported {reason:"Table columns exceed the table width"} }
+            for i in 0..widths.len() {
+                if auto==0 { widths[i]+=left/widths.len().to_f64() }
+                else if widths[i]<=0.0 { widths[i]=left/auto.to_f64() }
+            }
+            widths[0]+=edge
+        } else if ids.len()!=widths.len() { fail Unsupported {reason:"Inconsistent table columns"} }
+        for cell in ids {
+            if nodes[cell].tag!="td" && nodes[cell].tag!="th" { fail Unsupported {reason:"Expected a table cell"} }
+        }
+        if nodes[k].style.before { scene.breaks.push(top) }
+        top+=row(mut scene,nodes,k,ids.view_of(),widths.view_of(),x,top,0.0,true)?
+        if nodes[k].style.after { scene.breaks.push(top) }
+        if nodes[nodes[k].parent].tag=="thead" {
+            body=top
+            last=scene.marks.len()
+        }
+    }
+    if body>y && top>body { scene.headers.push(Repeat {first,last,y,body,end:top}) }
+    top-y
+}
+
+fn flows_inline(n:Node,column:bool) -> bool {
+    n.tag=="#" || n.style.display==.Inline ||
+        (n.style.compact && !column && n.style.float_side==0 && (n.tag=="img" || n.tag=="svg"))
+}
+
+fn intrinsic(nodes:Vec<Node>,id:u64,available:f64,fonts:Fonts) -> f64 fails { Unsupported } {
+    let n=nodes[id]
+    if n.tag=="#" {
+        let f=nodes[n.parent].style.face
+        let content=collapsed(n.text)
+        if f.transform!=0 { content=transformed(content,f) }
+        return measure(content,f,fonts)
+    }
+    let s=n.style
+    if s.display==.Hidden { return 0.0 }
+    if s.width.set { return outer_width(s,available,available) }
+    if n.tag=="img" || n.tag=="svg" { fail Unsupported {reason:"Set an explicit width for flex images"} }
+    let widest=0.0
+    let current:f64=0.0
+    let trailing=false
+    let horizontal=s.display==.Flex && !s.flex_column
+    for k in n.children {
+        let child=nodes[k]
+        if child.style.display==.Hidden { continue }
+        if child.tag=="br" && !horizontal {
+            widest=larger(widest,current)
+            current=0.0
+            trailing=false
+            continue
+        }
+        let v=intrinsic(nodes,k,available,fonts)?
+        if horizontal {
+            if child.tag=="#" && child.text.trim().is_empty() { continue }
+            if current>0.0 { current+=s.gap }
+            current+=v+child.style.margin.left+child.style.margin.right
+        } else if flows_inline(child,s.display==.Flex) {
+            let text=child.tag=="#" && !child.text.is_empty()
+            let space=trailing || text && whitespace(child.text.byte(0))
+            trailing=text && whitespace(child.text.byte(child.text.len()-1))
+            if text && v==0.0 { continue }
+            if space && current>0.0 { current+=measure(" ",s.face,fonts) }
+            current+=v+child.style.margin.left+child.style.margin.right
+        } else {
+            trailing=false
+            widest=larger(widest,larger(current,v+child.style.margin.left+child.style.margin.right))
+            current=0.0
+        }
+    }
+    outer_width(s,available,larger(widest,current)+inset_x(s))
+}
+
+fn minimum_width(nodes:Vec<Node>,id:u64,space:f64,fonts:Fonts) -> f64 fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    if s.display==.Hidden { return 0.0 }
+    if n.tag=="#" {
+        let f=nodes[n.parent].style.face
+        if f.nowrap { return intrinsic(nodes,id,space,fonts)? }
+        if f.break_words { return f.size }
+        let w=0.0
+        for word in n.text.split_whitespace() {
+            w=larger(w,if f.transform==0 { measure(word,f,fonts) } else { measure(transformed(word,f),f,fonts) })
+        }
+        return w
+    }
+    if n.tag=="img" || n.tag=="svg" { return intrinsic(nodes,id,space,fonts)? }
+    let horizontal=s.display==.Flex && !s.flex_column && !s.wrap
+    let minimum:f64=0.0
+    for child in n.children {
+        let c=nodes[child]
+        if c.style.display==.Hidden || c.tag=="#" && c.text.trim().is_empty() { continue }
+        let size=minimum_width(nodes,child,space,fonts)?+c.style.margin.left+c.style.margin.right
+        if horizontal {
+            if minimum>0.0 { minimum+=s.gap }
+            minimum+=size
+        } else { minimum=larger(minimum,size) }
+    }
+    let total=minimum+inset_x(s)
+    if s.width.set { smaller(total,outer_width(s,space,space)) } else { total }
+}
+
+fn contract_row(nodes:Vec<Node>,ids:[u64],mut widths:Vec<f64>,start:u64,room:f64,space:f64,fonts:Fonts) fails { Unsupported } {
+    let weights:Vec<f64>=[]
+    let floor:Vec<f64>=[]
+    for i in 0..ids.len() {
+        let a=nodes[ids[i]].style
+        weights.push(widths[start+i]*a.shrink)
+        floor.push(if a.clip { inset_x(a) } else { minimum_width(nodes,ids[i],space,fonts)?+a.margin.left+a.margin.right })
+    }
+    let free=room
+    for _ in 0..ids.len()+1 {
+        let total=0.0
+        for w in weights { total+=w }
+        if free>= -0.001 { return }
+        if total<=0.0 { fail Unsupported {reason:"Flex items exceed available width"} }
+        let constrained=false
+        let delta=free
+        for i in 0..ids.len() {
+            if weights[i]==0.0 { continue }
+            let width=widths[start+i]
+            if width+delta*weights[i]/total<floor[i] {
+                widths[start+i]=floor[i]
+                free+=width-floor[i]
+                weights[i]=0.0
+                constrained=true
+            }
+        }
+        if !constrained {
+            for i in 0..ids.len() { widths[start+i]+=free*weights[i]/total }
+            return
+        }
+    }
+    fail Unsupported {reason:"Unsatisfied flex constraints"}
+}
+
+fn flex_layout(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,w:f64) -> f64 fails { Unsupported } {
+    let s=nodes[id].style
+    let ids=children(nodes,id)?
+    let widths:Vec<f64>=[]
+    for k in ids {
+        let a=nodes[k].style
+        let size=if a.basis.set { resolve(a.basis,w,0.0)+if a.border_box { 0.0 } else { inset_x(a) } }
+            else { intrinsic(nodes,k,w,scene.fonts)? }
+        widths.push(size+a.margin.left+a.margin.right)
+    }
+    let start:u64=0
+    let top=y
+    while start<ids.len() {
+        if start!=0 { top+=s.gap_y }
+        let end=start
+        let basis=0.0
+        let grow=0.0
+        let shrink=0.0
+        while end<ids.len() {
+            let gap=if end>start { s.gap } else { 0.0 }
+            if s.wrap && end>start && basis+gap+widths[end]>w { break }
+            let item=nodes[ids[end]].style
+            basis+=gap+widths[end]
+            grow+=item.weight
+            shrink+=widths[end]*item.shrink
+            end+=1
+        }
+        let gap=s.gap
+        let room=w-basis
+        let length=(end-start).to_f64()
+        let left=x
+        if room< -0.001 {
+            if shrink==0.0 { fail Unsupported {reason:"Fixed flex items exceed the available width"} }
+            contract_row(nodes,ids[start..end],mut widths,start,room,w,scene.fonts)?
+        } else if grow>0.0 {
+            for i in start..end { widths[i]+=room*nodes[ids[i]].style.weight/grow }
+        } else if s.justify==3 && length>1.0 { gap+=room/(length-1.0) }
+        else if s.justify==4 { gap+=room/length
+            left+=room/(length*2.0)
+        } else if s.justify==5 { gap+=room/(length+1.0)
+            left+=room/(length+1.0)
+        } else if s.justify==1 { left+=room/2.0 }
+        else if s.justify==2 && !s.reverse || s.justify==0 && s.reverse { left+=room }
+        if s.reverse {
+            let a=ids.slice(start,end)
+            let sizes=widths.slice(start,end)
+            a.reverse()
+            sizes.reverse()
+            top+=row(mut scene,nodes,id,a.view_of(),sizes.view_of(),left,top,gap,false)?
+        } else {
+            top+=row(mut scene,nodes,id,ids[start..end],widths[start..end],left,top,gap,false)?
+        }
+        start=end
+    }
+    top-y
+}
+
+fn grid_layout(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,w:f64) -> f64 fails { Unsupported } {
+    let s=nodes[id].style
+    let ids=children(nodes,id)?
+    let cols=s.columns.len()
+    if cols==0 || cols>64 { fail Unsupported {reason:"Expected grid columns"} }
+    let room=w-s.gap*(cols-1).to_f64()
+    let widths=track_widths(s.columns,room)?
+    let items=grid_cells(nodes,ids,cols)?
+    arrange(mut scene,nodes,id,items,widths,[],x,y,s.gap,s.gap_y)?
+}
+
+fn blocks(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,w:f64,around:FloatArea=FloatArea {}) -> f64 fails { Unsupported } {
+    let n=nodes[id]
+    let line=LineBox {left:x,y,width:w,first:scene.marks.len(),align:n.style.face.align,strut:line_size(n.style.face),baseline:ascent(n.style.face,scene.fonts),wrap:around}
+    let gap=0.0
+    let last_block=false
+    let column=n.style.display==.Flex
+    let overlays=false
+    let closed=n.tag=="details" && !has(n,"open")
+    if n.tag=="summary" { control(mut scene,mut line,nodes,id)? }
+    for k in n.children {
+        let child=nodes[k]
+        if child.style.display==.Hidden { continue }
+        if closed && child.tag!="summary" { continue }
+        if child.style.position==2 {
+            overlays=true
+            continue
+        }
+        if flows_inline(child,column) {
+            if child.tag=="#" && !n.style.face.pre && child.text.trim().is_empty() && line.first==scene.marks.len() { continue }
+            if last_block {
+                line.y+=gap
+                last_block=false
+                gap=0.0
+            }
+            if line.wrap.until!=0.0 { ensure_wrap(mut line)? }
+            inline_content(mut scene,mut line,nodes,k,n.anchor)?
+            continue
+        }
+        flush(mut scene,mut line)
+        let m=child.style.margin
+        if child.style.clear {
+            line.y=larger(line.y,line.wrap.until)
+            ensure_wrap(mut line)?
+        }
+        if child.style.float_side!=0 {
+            scene.floats=true
+            if line.y<line.wrap.until { fail Unsupported {reason:"Overlapping floats require a browser"} }
+            let width=intrinsic(nodes,k,w,scene.fonts)?
+            let from_left=child.style.float_side==1
+            let left=if from_left { x+m.left } else { x+w-width-m.right }
+            let h=flow(mut scene,nodes,k,left,line.y+m.top,width,true)?
+            let span=width+m.left+m.right
+            line.wrap=FloatArea {left:if from_left { span } else { 0.0 },right:if from_left { 0.0 } else { span },until:line.y+m.top+h+m.bottom}
+            line.first=scene.marks.len()
+            continue
+        }
+        let edge=if last_block && column { gap+m.top+n.style.gap_y } else { joined_margin(gap,m.top) }
+        let h=flow(mut scene,nodes,k,x+m.left,line.y+edge,w-m.left-m.right,false,line.wrap)?
+        line.first=scene.marks.len()
+        last_block=true
+        if h==0.0 && !column && !child.style.before && !child.style.after &&
+            child.style.display==.Block && !child.style.clip && !child.style.clear && !child.style.compact {
+            gap=joined_margin(edge,m.bottom)
+        } else {
+            line.y+=edge+h
+            gap=m.bottom
+        }
+    }
+    flush(mut scene,mut line)
+    if overlays {
+        let parent=n.style
+        let height=larger(line.y-y+gap,parent.height.pt)
+        for k in n.children {
+            let c=nodes[k].style
+            if c.position!=2 || c.display==.Hidden { continue }
+            let width=intrinsic(nodes,k,w,scene.fonts)?
+            let offset=resolve(c.offset_x,w,0.0)
+            let dx=if c.from_right { w-width-offset+parent.pad.right } else { offset-parent.pad.left }
+            let dy=resolve(c.offset_y,height,0.0)-parent.pad.top
+            let _=flow(mut scene,nodes,k,x+dx,y+dy,width,true)?
+        }
+    }
+    line.y-y+gap
+}
+
+fn flow(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,available:f64,fixed:bool,around:FloatArea=FloatArea {}) -> f64 fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    if s.display==.Hidden { return 0.0 }
+    if s.before { scene.breaks.push(y) }
+    let image_node=n.tag=="img" || n.tag=="svg"
+    let width=if fixed || image_node { available }
+    else if s.ratio>0.0 && !s.width.set && s.height.set {
+        outer_width(s,available,s.height.pt*s.ratio+if s.border_box { 0.0 } else { inset_x(s) })
+    } else if s.display==.Table && !s.width.set {
+        let natural=table_width(nodes,id,available,scene.fonts)?
+        outer_width(s,available,smaller(available,natural))
+    } else if s.compact {
+        smaller(available,intrinsic(nodes,id,available,scene.fonts)?)
+    } else { outer_width(s,available,available) }
+    let w=width-inset_x(s)
+    if w>= -0.001 && w<=0.0 && n.children.is_empty() && (n.tag=="td" || n.tag=="th") { w=0.0001 }
+    if !(w>0.0 && width<=available+0.1 && y>= -0.01 && y<15000000.0) {
+        fail Unsupported {reason:"Box exceeds the printable area"}
+    }
+    if s.height.fraction!=0.0 { fail Unsupported {reason:"Percentage heights need a browser"} }
+    let align=if s.compact { nodes[n.parent].style.face.align } else { 0u8 }
+    let left=if !fixed && (s.center || align==1) { x+(available-width)*0.5 } else if align==2 { x+available-width } else { x }
+    let slot=scene.marks.len()
+    if decoration(s) && !image_node { scene.marks.push(Mark {kind:.Box,id,x:left,y,w:width}) }
+    if n.tag=="li" {
+        let ordered=nodes[n.parent].tag=="ol"
+        let order=n.ordinal
+        let label=if ordered { "$order." } else { "•" }
+        let size=measure(label,s.face,scene.fonts)
+        scene.marks.push(Mark {kind:if ordered { Kind.Text } else { Kind.Bullet },id,x:left-size-if ordered { measure(" ",s.face,scene.fonts) } else { s.face.size*0.45 },y,w:size,h:line_size(s.face),value:label})
+    }
+    let ax=left+s.left.size+s.pad.left
+    let ay=y+s.top.size+s.pad.top
+    let content=if image_node {
+        picture(mut scene,nodes,id,left,y,w)?
+    } else if s.display==.Table {
+        let before=0.0
+        for child in n.children {
+            if nodes[child].tag=="caption" {
+                let margin=nodes[child].style.margin
+                before+=margin.top+flow(mut scene,nodes,child,ax,ay+before+margin.top,w,false)?+margin.bottom
+            }
+        }
+        before+table_layout(mut scene,nodes,id,ax,ay+before,w)?
+    } else if s.display==.Grid {
+        grid_layout(mut scene,nodes,id,ax,ay,w)?
+    } else if s.display==.Flex && !s.flex_column {
+        flex_layout(mut scene,nodes,id,ax,ay,w)?
+    } else if s.count>1 {
+        balanced(mut scene,nodes,id,ax,ay,w)?
+    } else {
+        blocks(mut scene,nodes,id,ax,ay,w,around)?
+    }
+    let extra=if s.border_box { 0.0 } else { inset_y(s) }
+    let preferred=if !image_node && s.ratio>0.0 && !s.height.set { (if s.border_box { width } else { w })/s.ratio } else { s.height.pt }
+    if image_node { preferred=0.0 }
+    if !image_node && s.max_height>0.0 {
+        if content+inset_y(s)>s.max_height+extra+0.01 { fail Unsupported {reason:"Overflow past max-height requires a browser"} }
+        preferred=smaller(preferred,s.max_height)
+    }
+    let h=larger(content+inset_y(s),larger(s.min_height,preferred)+extra)
+    if decoration(s) && !image_node {
+        scene.marks[slot].h=h
+        if group_box(s) {
+            scene.marks[slot].image=scene.marks.len()-slot
+            scene.marks.push(Mark {kind:.Restore,id,x:left,y,w:width,h,link:slot})
+        }
+    }
+    if s.together { protect(mut scene,y,h) }
+    else if s.display==.Block && s.pad.bottom+s.bottom.size>0.0 && scene.marks.len()>slot {
+        let end=scene.marks[scene.marks.len()-1]
+        if end.kind==.Text && end.y>=y && end.y+end.h>=ay+content-0.001 {
+            protect(mut scene,end.y,y+h-end.y)
+        }
+    }
+    if s.after { scene.breaks.push(y+h) }
+    h
+}

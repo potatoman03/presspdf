@@ -1,0 +1,271 @@
+namespace presspdf
+
+struct Unsupported { reason: str }
+
+fn whitespace(c: u8) -> bool {
+    c==32 || c==10 || c==13 || c==9 || c==12
+}
+
+fn skip_space(s: str, at: u64) -> u64 {
+    let i = at
+    while i<s.len() && whitespace(s.byte(i)) { i+=1 }
+    i
+}
+
+// HTML collapses ASCII whitespace. A nonbreaking space still occupies a
+// glyph and does not create a line-breaking opportunity.
+fn collapsed(raw:str) -> str {
+    let at=skip_space(raw,0)
+    let out=""
+    while at<raw.len() {
+        let start=at
+        while at<raw.len() && !whitespace(raw.byte(at)) { at+=1 }
+        if !out.is_empty() { out.push(" ") }
+        out.push(raw[start..at])
+        at=skip_space(raw,at)
+    }
+    out
+}
+
+struct Attr {
+    key: str
+    value: str
+}
+
+struct Node {
+    tag: str
+    text: str = ""
+    cls: str = ""
+    ident: str = ""
+    inline_css: str = ""
+    attrs: Vec<Attr> = []
+    vars:Vec<Declaration>=[]
+    parent: u64 = 0
+    children: Vec<u64> = []
+    anchor:u64=0
+    ordinal: u64 = 0
+    count: u64 = 0
+    style: Style = Style {}
+}
+
+fn attr(node: Node, key: str) -> str {
+    for a in node.attrs {
+        if a.key==key { return a.value.clone() }
+    }
+    ""
+}
+
+struct Tree {
+    fonts: Fonts = Fonts {}
+    nodes: Vec<Node> = []
+    css: str = ""
+    custom:bool=false
+    jumps:bool=false
+    paper: Edges = Edges {}
+    css_margin: bool = false
+    first_top:f64 = -1.0
+    first_bottom:f64 = -1.0
+    banners:Vec<Banner>=[]
+    viewport:f64=595.275590551
+    viewport_h:f64=841.889763780
+    initial_w:f64=595.275590551
+    initial_h:f64=841.889763780
+    css_stock:bool=false
+}
+
+fn read_tag(raw: str) -> Node fails { Unsupported } {
+    let i: u64 = 0
+    while i<raw.len() && !whitespace(raw.byte(i)) && raw.byte(i)!=47 { i+=1 }
+    let word = std.text.ascii_lower_str(raw[0..i].clone())
+    let n = Node {tag:word}
+    while i<raw.len() {
+        i = skip_space(raw,i)
+        if i==raw.len() || raw.byte(i)==47 { break }
+        let a = i
+        while i<raw.len() && !whitespace(raw.byte(i)) && raw.byte(i)!=61 && raw.byte(i)!=47 { i+=1 }
+        if a==i { fail Unsupported {reason:"Invalid attribute"} }
+        let key = std.text.ascii_lower_str(raw[a..i].clone())
+        i = skip_space(raw,i)
+        let v = ""
+        if i<raw.len() && raw.byte(i)==61 {
+            i = skip_space(raw,i+1)
+            if i>=raw.len() { fail Unsupported {reason:"Missing attribute value"} }
+            let q = raw.byte(i)
+            if q==34 || q==39 {
+                let end = std.text.find_byte_in(raw,i+1,raw.len(),q)
+                if end==raw.len() { fail Unsupported {reason:"Unclosed attribute"} }
+                v = raw[i+1..end].clone()
+                i = end+1
+            } else {
+                let start = i
+                while i<raw.len() && !whitespace(raw.byte(i)) { i+=1 }
+                v = raw[start..i].clone()
+            }
+        }
+        if v.contains("&") { v = html.decode_entities(v) }
+        match key {
+            "id" => n.ident = move v,
+            "style" => n.inline_css = move v,
+            "class" => n.cls = move v,
+            "hidden" => n.attrs.push(Attr {key:"hidden",value:"1"}),
+            "srcset"|"dir" => fail Unsupported {reason:"Unsupported HTML attribute: $key"},
+            _ => {
+                if key.starts_with("on") { fail Unsupported {reason:"HTML event handlers need a browser"} }
+                n.attrs.push(Attr {key,value:v})
+            },
+        }
+    }
+    n
+}
+
+fn tag_end(s: str, pos: u64) -> u64 fails { Unsupported } {
+    let i = pos
+    while i<s.len() {
+        let b = s.byte(i)
+        if b==62 { return i }
+        if b==34 || b==39 {
+            i = std.text.find_byte_in(s,i+1,s.len(),b)
+        }
+        i+=1
+    }
+    fail Unsupported {reason:"Unclosed HTML tag"}
+}
+
+fn printed_style(n:Node) -> bool fails { Unsupported } {
+    if n.tag=="link" {
+        let rel=std.text.ascii_lower_str(attr(n,"rel")).split_whitespace()
+        if !rel.contains("stylesheet") { return false }
+        if rel.contains("alternate") || has(n,"integrity") { fail Unsupported {reason:"Unsupported linked stylesheet"} }
+    }
+    let media=std.text.ascii_lower_str(attr(n,"media"))
+    if media=="screen" || has(n,"disabled") { return false }
+    if !media.is_empty() && media!="print" && media!="all" { fail Unsupported {reason:"Unsupported stylesheet media condition"} }
+    true
+}
+
+fn parse(source: str,local:bool=false) -> Tree fails { Unsupported } {
+    let count=std.bytes.count_byte(source,60)+8
+    // Closing tags roughly balance the number of text nodes. A single pass
+    // avoids growing and copying large tables while parsing their children.
+    let t=Tree {nodes:Vec.with_capacity(if count>150000 { 150000 } else { count })}
+    // HTML fragments still have a document element, a head, and a body.
+    // Keep their indices stable so inherited rules precede every descendant.
+    t.nodes.push(Node {tag:"root",children:[1],count:1})
+    t.nodes.push(Node {tag:"html",ordinal:1,children:[2,3],count:2})
+    t.nodes.push(Node {tag:"head",parent:1,ordinal:1})
+    t.nodes.push(Node {tag:"body",parent:1,ordinal:2})
+    let pos: u64 = if source.len()>=3 && source.byte(0)==239 && source.byte(1)==187 && source.byte(2)==191 { 3 } else { 0 }
+    let parent: u64 = 1
+    let explicit_html=false
+    let explicit_head=false
+    let started=false
+    let depth: u64 = 0
+    while pos<source.len() {
+        let tag=t.nodes[parent].tag.clone()
+        let left=if tag=="style" || tag=="title" {
+            source.find_fold_from("</$tag",pos) ?? source.len()
+        } else { std.text.find_byte_in(source,pos,source.len(),60) }
+        if left!=pos {
+            if tag=="style" {
+                if local { t.nodes[parent].text.push(source[pos..left]) }
+                else if printed_style(t.nodes[parent])? {
+                    t.css.push(source[pos..left])
+                    t.css.push("\n")
+                }
+            } else if tag=="text" {
+                t.nodes[parent].text.push(html.decode_entities(source[pos..left].clone()))
+            } else if tag!="title" {
+                let raw: str = source[pos..left].clone()
+                if parent<3 && !raw.trim().is_empty() {
+                    if parent==0 { fail Unsupported {reason:"Text after the document"} }
+                    parent=3
+                    started=true
+                }
+                if parent>=3 && (!raw.trim().is_empty() || (tag!="tr" && tag!="table" && tag!="tbody" && tag!="thead" && tag!="tfoot")) {
+                    let value = if raw.contains("&") { html.decode_entities(raw) } else { move raw }
+                    let idx = t.nodes.len()
+                    t.nodes[parent].children.push(idx)
+                    t.nodes.push(Node {tag:"#",parent,text:value})
+                }
+            }
+        }
+        if left==source.len() { break }
+        if left+4<=source.len() && source.byte(left+1)==33 && source.byte(left+2)==45 && source.byte(left+3)==45 {
+            let end = source.find_from("-->",left+4) ?? source.len()
+            if end==source.len() { fail Unsupported {reason:"Unclosed comment"} }
+            pos = end+3
+            continue
+        }
+        let right = tag_end(source,left+1)?
+        let raw = source[left+1..right].trim()
+        pos = right+1
+        if raw.starts_with("!") { continue }
+        if raw.starts_with("/") {
+            let close=std.text.ascii_lower_str(raw[1..raw.len()].trim())
+            if close=="html" && parent>0 && parent<=3 {
+                parent=0
+                continue
+            }
+            if parent<2 || close!=tag { fail Unsupported {reason:"Mismatched closing tag"} }
+            if parent>3 { depth-=1 }
+            parent = t.nodes[parent].parent
+            continue
+        }
+        let child = read_tag(raw)?
+        if !child.inline_css.is_empty() && child.inline_css.contains("--") { t.custom=true }
+        if parent==0 { fail Unsupported {reason:"Element after the document"} }
+        if child.tag=="html" {
+            if parent!=1 || explicit_html || explicit_head || started || t.nodes[2].count!=0 { fail Unsupported {reason:"Unexpected html element"} }
+            child.children=[2,3]
+            child.count=2
+            child.ordinal=1
+            t.nodes[1]=move child
+            explicit_html=true
+            continue
+        }
+        if child.tag=="head" || child.tag=="body" {
+            let head=child.tag=="head"
+            if started || parent>2 || head && (explicit_head || t.nodes[2].count!=0) { fail Unsupported {reason:"Unexpected head or body"} }
+            parent=if head { 2 } else { 3 }
+            child.parent=1
+            child.ordinal=parent-1
+            t.nodes[parent]=move child
+            if head { explicit_head=true } else { started=true }
+            continue
+        }
+        if child.tag=="meta" && has(child,"http-equiv") { fail Unsupported {reason:"HTTP metadata needs a browser"} }
+        if child.tag=="link" && !local && printed_style(child)? { fail Unsupported {reason:"Linked stylesheets need file mode or a browser"} }
+        let metadata=child.tag=="link" || child.tag=="title" || child.tag=="meta" || child.tag=="style"
+        if parent<=2 && (started || !metadata) {
+            parent=3
+            started=true
+        }
+        if child.tag=="a" && attr(child,"href").starts_with("#") { t.jumps=true }
+        if tag=="text" { fail Unsupported {reason:"Use the browser for rich SVG text"} }
+        if child.tag=="text" && tag!="g" && tag!="svg" { fail Unsupported {reason:"SVG label outside an SVG"} }
+        match child.tag {
+            "link"|"html"|"head"|"title"|"style"|"meta"|"body"|"div"|"section"|"article"|"main"|"aside"|"header"|"footer"|
+            "h1"|"h2"|"h3"|"h4"|"h5"|"h6"|"p"|"pre"|"blockquote"|"sub"|"sup"|"mark"|"abbr"|"del"|"ins"|"kbd"|"samp"|"label"|"b"|"strong"|"i"|"em"|"span"|"a"|"u"|"s"|"code"|"small"|
+            "input"|"progress"|"meter"|"select"|"option"|"dl"|"dt"|"dd"|"details"|"summary"|"caption"|
+            "table"|"thead"|"tbody"|"tfoot"|"tr"|"td"|"th"|"ul"|"ol"|"li"|"hr"|"br"|"img"|"figure"|"figcaption"|
+            "svg"|"text"|"defs"|"lineargradient"|"radialgradient"|"stop"|"circle"|"path"|"rect"|"line"|"ellipse"|"polygon"|"polyline"|"g" => {},
+            _ => fail Unsupported {reason:"Unsupported HTML element: ${child.tag}"},
+        }
+        if depth>=96 || t.nodes.len()>=150000 { fail Unsupported {reason:"HTML nesting or node limit exceeded"} }
+        let empty = child.tag=="link" || raw.ends_with("/") || child.tag=="br" || child.tag=="img" || child.tag=="hr" || child.tag=="meta" || child.tag=="input"
+        let idx = t.nodes.len()
+        let owner=if parent==1 && metadata { 2u64 } else { parent }
+        t.nodes[owner].count+=1
+        child.ordinal = t.nodes[owner].count
+        child.parent = owner
+        child.anchor=if child.tag=="a" { idx } else { t.nodes[owner].anchor }
+        t.nodes[owner].children.push(idx)
+        t.nodes.push(move child)
+        if !empty {
+            parent=idx
+            depth+=1
+        }
+    }
+    if parent>3 { fail Unsupported {reason:"Unclosed element"} }
+    t
+}

@@ -1,0 +1,370 @@
+namespace presspdf
+
+@derive(Copy)
+struct Track {
+    fixed:Dimension=Dimension {}
+    weight:f64=0.0
+    minimum:f64=0.0
+}
+
+fn track(v:str,em:f64) -> Track fails { Unsupported } {
+    if v.ends_with("fr") {
+        let weight=number(v[0..v.len()-2])?
+        if weight>0.0 { return Track {weight} }
+    }
+    if v.starts_with("minmax(") && v.ends_with(")") {
+        let parts=v[7..v.len()-1].clone().split(",")
+        if parts.len()!=2 { fail Unsupported {reason:"Invalid minmax track"} }
+        let max=parts[1].trim()
+        if !max.ends_with("fr") { fail Unsupported {reason:"Expected a fractional grid maximum"} }
+        let min=parts[0].trim()
+        let minimum=if min=="auto" { 0.0 } else { length(min,em)? }
+        let weight=number(max[0..max.len()-2])?
+        if weight>0.0 { return Track {minimum,weight} }
+    }
+    let fixed=dimension(v,em)?
+    if !fixed.set { fail Unsupported {reason:"Unsupported auto grid track"} }
+    Track {fixed}
+}
+
+fn grid_columns(v:str,em:f64) -> Vec<Track> fails { Unsupported } {
+    let cols:Vec<Track>=[]
+    let k:u64=0
+    while k<v.len() {
+        k=skip_space(v,k)
+        if k==v.len() { break }
+        let start=k
+        let level:u64=0
+        while k<v.len() {
+            let c=v.byte(k)
+            if c==40 { level+=1 }
+            else if c==41 && level>0 { level-=1 }
+            else if level==0 && whitespace(c) { break }
+            k+=1
+        }
+        let spec=v[start..k]
+        if spec.starts_with("repeat(") && spec.ends_with(")") {
+            let comma=spec.find(",") ?? spec.len()
+            if comma>=spec.len()-1 || comma<8 { fail Unsupported {reason:"Invalid grid repeat"} }
+            let n=std.num.parse_u64(spec[7..comma].trim()) ?? 0
+            if n==0 || n>64 { fail Unsupported {reason:"Invalid grid repeat count"} }
+            let col=track(spec[comma+1..spec.len()-1].trim(),em)?
+            for _ in 0..n { cols.push(col) }
+        } else { cols.push(track(spec,em)?) }
+        if cols.len()>64 { fail Unsupported {reason:"Too many grid columns"} }
+    }
+    cols
+}
+
+fn span_value(v:str) -> u64 fails { Unsupported } {
+    let n=std.num.parse_u64(v) ?? 0
+    if n==0 || n>512 { fail Unsupported {reason:"Invalid column or row span"} }
+    n
+}
+
+fn grid_position(v:str) -> (u64,u64) fails { Unsupported } {
+    if v.starts_with("span ") { return (0,span_value(v[5..v.len()].trim())?) }
+    let parts=v.split("/")
+    if parts.is_empty() || parts.len()>2 { fail Unsupported {reason:"Invalid grid position"} }
+    let start=span_value(parts[0].trim())?
+    if parts.len()==1 { return (start,1) }
+    let end=parts[1].trim()
+    if end.starts_with("span ") { return (start,span_value(end[5..end.len()].trim())?) }
+    let stop=span_value(end)?
+    if stop<=start { fail Unsupported {reason:"Invalid grid range"} }
+    (start,stop-start)
+}
+
+fn track_widths(cols:Vec<Track>,space:f64) -> Vec<f64> fails { Unsupported } {
+    let values=Vec.filled(cols.len(),0.0)
+    let total=0.0
+    let room=space
+    for i in 0..cols.len() {
+        let c=cols[i]
+        if c.fixed.set {
+            values[i]=resolve(c.fixed,space,0.0)
+            room-=values[i]
+        } else { total+=c.weight }
+    }
+    let frozen=true
+    while frozen && total>0.0 {
+        frozen=false
+        for i in 0..cols.len() {
+            let c=cols[i]
+            if c.weight>0.0 && values[i]==0.0 && c.minimum>0.0 && room*c.weight/total<c.minimum {
+                room-=c.minimum
+                total-=c.weight
+                values[i]=c.minimum
+                frozen=true
+            }
+        }
+    }
+    if room< -0.1 { fail Unsupported {reason:"Grid tracks exceed available width"} }
+    if total>0.0 {
+        for i in 0..cols.len() {
+            if !cols[i].fixed.set && values[i]==0.0 { values[i]=cols[i].weight*room/total }
+        }
+    }
+    values
+}
+
+@derive(Copy)
+struct Placement {
+    id:u64
+    col:u64
+    row:u64
+    cols:u64
+    rows:u64
+}
+
+fn available_slots(busy:Vec<u64>,row:u64,col:u64,count:u64) -> bool {
+    if col+count>busy.len() { return false }
+    for i in col..col+count { if busy[i]>row { return false } }
+    true
+}
+
+fn grid_cells(nodes:Vec<Node>,ids:Vec<u64>,cols:u64) -> Vec<Placement> fails { Unsupported } {
+    let busy=Vec.filled(cols,0u64)
+    let items:Vec<Placement>=[]
+    let row:u64=0
+    let col:u64=0
+    for id in ids {
+        let s=nodes[id].style
+        if s.col_span>cols || s.col_start>0 && s.col_start-1+s.col_span>cols {
+            fail Unsupported {reason:"Cell would overflow grid tracks"}
+        }
+        if s.row_start!=0 {
+            if s.row_start-1<row { fail Unsupported {reason:"Overlapping or reordered grid rows"} }
+            if s.row_start-1>row { col=0 }
+            row=s.row_start-1
+        }
+        if s.col_start!=0 && col>s.col_start-1 {
+            if s.row_start!=0 { fail Unsupported {reason:"Overlapping grid cells"} }
+            row+=1
+            col=0
+        }
+        while true {
+            if s.col_start!=0 { col=s.col_start-1 }
+            if available_slots(busy,row,col,s.col_span) { break }
+            if col+s.col_span>=cols || s.col_start!=0 {
+                if s.row_start!=0 { fail Unsupported {reason:"Overlapping grid cells"} }
+                row+=1
+                col=0
+            } else { col+=1 }
+        }
+        if row+s.row_span>150000 { fail Unsupported {reason:"Too many grid rows"} }
+        items.push(Placement {id,col,row,cols:s.col_span,rows:s.row_span})
+        for k in col..col+s.col_span { busy[k]=row+s.row_span }
+        col+=s.col_span
+    }
+    items
+}
+
+fn place_table(nodes:Vec<Node>,rows:Vec<u64>) -> (Vec<Placement>,u64) fails { Unsupported } {
+    let items:Vec<Placement>=[]
+    let cols:u64=0
+    let busy=Vec.filled(512,0u64)
+    for r in 0..rows.len() {
+        let col:u64=0
+        for id in children(nodes,rows[r])? {
+            if nodes[id].tag!="td" && nodes[id].tag!="th" { fail Unsupported {reason:"Expected a table cell"} }
+            let s=nodes[id].style
+            while col<busy.len() && busy[col]>r { col+=1 }
+            if !available_slots(busy,r,col,s.col_span) || r+s.row_span>rows.len() {
+                fail Unsupported {reason:"Invalid or overlapping table spans"}
+            }
+            items.push(Placement {id,col,row:r,cols:s.col_span,rows:s.row_span})
+            for k in col..col+s.col_span { busy[k]=r+s.row_span }
+            col+=s.col_span
+            if col>cols { cols=col }
+        }
+    }
+    if cols==0 { fail Unsupported {reason:"Table has no columns"} }
+    (items,cols)
+}
+
+// With auto width, tables are capped at the sum of preferred track sizes
+// instead of filling the containing block. Spanning cells can raise that cap.
+fn table_width(nodes:Vec<Node>,id:u64,space:f64,fonts:Fonts) -> f64 fails { Unsupported } {
+    let s=nodes[id].style
+    let rows=table_rows(nodes,id)?
+    if rows.is_empty() { return space }
+    let (items,cols)=place_table(nodes,rows)?
+    let gap=if s.separate { s.gap } else { 0.0 }
+    let sizes:Vec<f64>=Vec.filled(cols,0.0)
+    let span=false
+    for item in items {
+        if item.cols>1 {
+            span=true
+            continue
+        }
+        let cell=nodes[item.id].style
+        if cell.width.fraction!=0.0 { fail Unsupported {reason:"Percent cells in an auto-width table need a browser"} }
+        sizes[item.col]=larger(sizes[item.col],intrinsic(nodes,item.id,space,fonts)?)
+    }
+    if span {
+        for item in items {
+            if item.cols==1 { continue }
+            let used=gap*(item.cols-1).to_f64()
+            for col in item.col..item.col+item.cols { used+=sizes[col] }
+            let extra=intrinsic(nodes,item.id,space,fonts)?-used
+            if extra>0.0 {
+                for col in item.col..item.col+item.cols { sizes[col]+=extra/item.cols.to_f64() }
+            }
+        }
+    }
+    let width=inset_x(s)+gap*(cols+1).to_f64()
+    for value in sizes { width+=larger(value,1.0) }
+    width
+}
+
+// In a collapsed table, track percentages run between the centers of the
+// two outer borders. The first cell still paints its entire leading edge.
+fn table_edge(first:Style,last:Style) -> f64 {
+    (first.left.size+last.right.size)*0.5
+}
+
+fn auto_columns(nodes:Vec<Node>,fonts:Fonts,items:Vec<Placement>,cols:u64,width:f64,auto:bool,collapsed:bool) -> Vec<f64> fails { Unsupported } {
+    let edge=0.0
+    if collapsed && !items.is_empty() {
+        for p in items {
+            if p.col+p.cols==cols {
+                edge=table_edge(nodes[items[0].id].style,nodes[p.id].style)
+                break
+            }
+        }
+    }
+    let space=width-edge
+    let sizes:Vec<f64>=Vec.filled(cols,0.0)
+    let ideal:Vec<f64>=Vec.filled(cols,1.0)
+    for p in items {
+        let s=nodes[p.id].style
+        if p.row==0 && s.width.set {
+            for i in p.col..p.col+p.cols { sizes[i]=resolve(s.width,space,0.0)/p.cols.to_f64() }
+        }
+        if auto && p.cols==1 && sizes[p.col]==0.0 {
+            let preferred=intrinsic(nodes,p.id,space,fonts)?
+            ideal[p.col]=larger(ideal[p.col],preferred-if p.col==0 { edge } else { 0.0 })
+        }
+    }
+    if auto {
+        // Excess preferred width from a spanning cell belongs to the
+        // unconstrained tracks that actually participate in its span.
+        for p in items {
+            if p.cols==1 { continue }
+            let fixed=0.0
+            let flexible=0.0
+            for i in p.col..p.col+p.cols {
+                if sizes[i]>0.0 { fixed+=sizes[i] } else { flexible+=ideal[i] }
+            }
+            let desired=intrinsic(nodes,p.id,space,fonts)?-fixed
+            if flexible>0.0 && desired>flexible {
+                for i in p.col..p.col+p.cols {
+                    if sizes[i]==0.0 { ideal[i]*=desired/flexible }
+                }
+            }
+        }
+    }
+    let room=space
+    let sum=0.0
+    for i in 0..cols {
+        if sizes[i]<=0.0 { sum+=ideal[i] }
+        else { room-=sizes[i] }
+    }
+    if room< -0.1 { fail Unsupported {reason:"Table widths exceed available space"} }
+    for i in 0..cols {
+        if sum==0.0 { sizes[i]+=room/cols.to_f64() }
+        else if sizes[i]<=0.0 { sizes[i]=room*ideal[i]/sum }
+    }
+    sizes[0]+=edge
+    sizes
+}
+
+fn arrange(mut scene:Scene,nodes:Vec<Node>,parent:u64,items:Vec<Placement>,widths:Vec<f64>,rows:Vec<u64>,x:f64,y:f64,gap:f64,dy:f64) -> f64 fails { Unsupported } {
+    let s=nodes[parent].style
+    let table=!rows.is_empty()
+    let n=rows.len()
+    for item in items {
+        if item.row+item.rows>n { n=item.row+item.rows }
+    }
+    if n==0 { return 0.0 }
+    let heights=Vec.filled(n,s.auto_row)
+    let col:Vec<f64>=[x]
+    for width in widths { col.push(col[col.len()-1]+width+gap) }
+    let cells:Vec<Cell>=[]
+    let state=scene.breaks.len()
+    let headers=scene.headers.len()
+    let row_boxes=Vec.filled(n,0u64)
+    if table {
+        for r in 0..n {
+            if decoration(nodes[rows[r]].style) {
+                scene.marks.push(Mark {kind:.Box,id:rows[r],x,y,w:col[widths.len()]-x-gap})
+                row_boxes[r]=scene.marks.len()
+            }
+        }
+    }
+    for p in items {
+        let a=nodes[p.id].style
+        let start=scene.marks.len()
+        let first=scene.keep.len()
+        let w=col[p.col+p.cols]-col[p.col]-gap-a.margin.left-a.margin.right
+        let h=flow(mut scene,nodes,p.id,col[p.col]+a.margin.left,y+a.margin.top,w,true)?+a.margin.top+a.margin.bottom
+        let align=if table { if a.alignment_set { a.valign } else { 1u8 } }
+            else if a.self_align!=4 { a.self_align } else if s.alignment_set { s.valign } else { 3u8 }
+        let stretch=table || (align==3 && !a.height.set)
+        if p.rows==1 { heights[p.row]=larger(heights[p.row],h) }
+        cells.push(Cell {start,end:scene.marks.len(),first,last:scene.keep.len(),height:h,align,stretch})
+    }
+    if state!=scene.breaks.len() || headers!=scene.headers.len() {
+        fail Unsupported {reason:"Nested page breaks inside a spanning grid"}
+    }
+    for i in 0..items.len() {
+        let p=items[i]
+        if p.rows==1 { continue }
+        let d=cells[i].height-dy*(p.rows-1).to_f64()
+        for r in p.row..p.row+p.rows { d-=heights[r] }
+        if d>0.0 {
+            for r in p.row..p.row+p.rows { heights[r]+=d/p.rows.to_f64() }
+        }
+    }
+    let tops:Vec<f64>=[y]
+    let head_count:u64=0
+    let foot_row=n
+    for r in 0..n {
+        let top=tops[r]
+        tops.push(top+heights[r]+dy)
+        protect(mut scene,top,heights[r])
+        if table {
+            let item=nodes[rows[r]]
+            if item.style.before { scene.breaks.push(top) }
+            if item.style.after { scene.breaks.push(top+heights[r]) }
+            if item.style.avoid_next && r+1<n { protect(mut scene,top,heights[r]+dy+heights[r+1]) }
+            if nodes[item.parent].tag=="thead" { head_count+=1 }
+            if nodes[item.parent].tag=="tfoot" && foot_row==n { foot_row=r }
+            if row_boxes[r]!=0 {
+                scene.marks[row_boxes[r]-1].y=top
+                scene.marks[row_boxes[r]-1].h=heights[r]
+            }
+        }
+    }
+    let last_header:u64=0
+    let first_footer=scene.marks.len()
+    for i in 0..items.len() {
+        let p=items[i]
+        let h=tops[p.row+p.rows]-tops[p.row]-dy
+        let move_y=tops[p.row]-y
+        let c=cells[i]
+        shift_cell(mut scene,c,p.id,move_y,h)
+        if p.rows>1 { protect(mut scene,tops[p.row],h) }
+        if p.row<head_count { last_header=c.end }
+        if p.row==foot_row && c.start<first_footer { first_footer=c.start }
+    }
+    let end=tops[n]-dy
+    if head_count>0 && last_header!=0 && head_count<n {
+        scene.headers.push(Repeat {first:cells[0].start,last:last_header,y,body:tops[head_count],end})
+    }
+    if foot_row<n && foot_row>head_count && first_footer<scene.marks.len() {
+        scene.footers.push(Repeat {first:first_footer,last:scene.marks.len(),y,body:tops[foot_row],end})
+    }
+    end-y
+}

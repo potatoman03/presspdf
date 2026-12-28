@@ -1,0 +1,83 @@
+namespace presspdf
+
+// Resolve custom properties at the declaring element, before inheritance.
+fn collect_vars(mut vars:Vec<Declaration>,values:Vec<Declaration>,important:bool) {
+    for d in values {
+        if d.priority!=important || !d.key.starts_with("--") { continue }
+        let index=vars.len()
+        for k in 0..vars.len() {
+            if vars[k].key==d.key {
+                index=k
+                break
+            }
+        }
+        let def=Declaration {key:d.key.clone(),value:d.value.clone()}
+        if index==vars.len() { vars.push(move def) } else { vars[index]=move def }
+    }
+}
+
+fn value_of(nodes:Vec<Node>,id:u64,key:str) -> str {
+    let current=id
+    while true {
+        for d in nodes[current].vars {
+            if d.key==key { return d.value.clone() }
+        }
+        if current==0 { break }
+        current=nodes[current].parent
+    }
+    ""
+}
+
+fn substitute(nodes:Vec<Node>,id:u64,value:str,depth:u64,mut budget:u64) -> str fails { Unsupported } {
+    if depth>16 { fail Unsupported {reason:"Circular or deeply nested CSS variable"} }
+    if !value.contains("var(") { return value.clone() }
+    let pos:u64=0
+    let out=""
+    while pos<value.len() {
+        let at=value.find_from("var(",pos) ?? value.len()
+        out.push(value[pos..at])
+        if at==value.len() { break }
+        let end=at+4
+        let level:u64=1
+        let comma=value.len()
+        while end<value.len() {
+            let c=value.byte(end)
+            if c==40 { level+=1 }
+            if c==41 { level-=1 }
+            if level==0 { break }
+            if c==44 && level==1 && comma==value.len() { comma=end }
+            end+=1
+        }
+        if end==value.len() { fail Unsupported {reason:"Unclosed CSS variable"} }
+        let key=value[at+4..if comma<end { comma } else { end }].trim()
+        if !key.starts_with("--") { fail Unsupported {reason:"Malformed CSS variable"} }
+        let raw=value_of(nodes,id,key)
+        if raw.is_empty() && comma<end { raw=value[comma+1..end].trim().clone() }
+        if raw.is_empty() { fail Unsupported {reason:"Undefined CSS variable: $key"} }
+        if raw.len()>budget { fail Unsupported {reason:"Expanded CSS exceeds size limit"} }
+        budget-=raw.len()
+        out.push(substitute(nodes,id,raw,depth+1,mut budget)?)
+        pos=end+1
+    }
+    out
+}
+
+fn variables(mut tree:Tree,id:u64,rules:Vec<Rule>,hits:Vec<u64>,inline_decls:Vec<Declaration>) fails { Unsupported } {
+    let vars:Vec<Declaration>=[]
+    for priority in [false,true] {
+        for k in hits {
+            if rules[k].custom { collect_vars(mut vars,rules[k].properties,priority) }
+        }
+        collect_vars(mut vars,inline_decls,priority)
+    }
+    if vars.is_empty() { return }
+    tree.nodes[id].vars=move vars
+    let resolved:Vec<str>=[]
+    for d in tree.nodes[id].vars {
+        let budget:u64=262144
+        resolved.push(substitute(tree.nodes,id,d.value,0,mut budget)?)
+    }
+    for i in 0..resolved.len() {
+        tree.nodes[id].vars[i].value=std.mem.take(mut resolved[i])
+    }
+}

@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PressPDF · Render times and page comparisons</title>
+<style>
+:root{color-scheme:light;--ink:#142d2b;--quiet:#536963;--line:#d9dfda;--paper:#f5f6f2;--white:#fff;--green:#02745c;--mint:#ddf2e8;--blood:#a85439;--chrome:#52689a;--orange:#ff6037;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.46 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
+main,nav,footer{width:min(1400px,94%);margin:auto}
+nav,footer,.row,.options,.label,.measure,.tracklabel,.split,.meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{padding:24px 0 17px;border-bottom:1px solid #cdd7d0}
+.brand{display:flex;font-size:23px;font-weight:680;line-height:1;align-items:center;gap:10px;letter-spacing:-1.2px}
+.mark{width:33px;height:35px}
+.eyebrow,.pill,.sub,.tag{font:11.3px/1.35 var(--mono);letter-spacing:.085em;text-transform:uppercase;color:var(--quiet)}
+nav a,.download{font-size:14px;font-weight:550}
+a{color:var(--green);text-underline-offset:3px}
+nav a{text-decoration:none}
+nav a:hover{text-decoration:underline}
+button,select{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);background:white;border-radius:8px;padding:8px 13px;font-size:14px;line-height:1.3;font-weight:550;max-width:100%;transition:background .14s}
+button:hover,select:hover{background:#f0f5f1}
+select{appearance:none;padding-right:31px;min-width:0;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 12px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+select:hover{background-color:#f0f5f1}
+:focus-visible{outline:3px solid #ef723b;outline-offset:3px}
+button:disabled{cursor:default;opacity:.65}
+h1,h2,h3,p{margin:0}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:36px;padding:34px 0 29px}
+.hero p{max-width:420px;line-height:1.52;color:var(--quiet)}
+h1{font-size:clamp(36px,4.25vw,65px);letter-spacing:-.046em;line-height:1.03;font-weight:620;text-wrap:balance}
+h1 span{color:var(--orange)}
+h2{letter-spacing:-.04em;font-size:23px;line-height:1.2;font-weight:640}
+h3{letter-spacing:-.03em;font-size:18px;line-height:1.2;font-weight:620}
+.panel{border:1px solid var(--line);background:white;border-radius:18px;min-width:0;padding:clamp(18px,2.1vw,30px)}
+.grid{display:grid;grid-template-columns:1fr 1.05fr;gap:20px;align-items:start}
+.stack{display:grid;gap:20px;min-width:0}
+.headline{margin-bottom:19px}
+.pill{border-radius:6px;background:var(--mint);color:var(--green);padding:5px 8px;letter-spacing:.03em}
+.options{margin-bottom:10px;flex-wrap:wrap}
+#workload{max-width:100%;font-size:15px;background-color:var(--paper);border-color:transparent;flex:1;min-width:min(220px,100%)}
+#replay{display:flex;align-items:center;gap:6px;background:var(--ink);color:white;border-color:var(--ink)}
+#replay:hover{background:#255344}
+.note,.hint{font-size:13px;line-height:1.5;color:var(--quiet)}
+.hint{font-size:12.4px}
+#situation{min-height:39px}
+.detail{font-size:14px;color:var(--quiet);line-height:1.55}
+.big{font-size:clamp(37px,3.85vw,55px);font-weight:580;letter-spacing:-.057em;line-height:1;color:var(--green)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0 22px;padding:20px 0 18px;border-block:1px solid var(--line)}
+.metric:last-child{border-left:1px solid var(--line);padding-left:24px}
+.metric p{font-size:13px;color:var(--quiet);margin-top:7px}
+#bars{display:grid;gap:15px}
+.tracklabel{font-size:14px;font-weight:530;margin-bottom:7px}
+.duration{font:13px/1.2 var(--mono);letter-spacing:-.04em;white-space:nowrap}
+.track{height:11px;border-radius:3px;background:#eef1ee;overflow:hidden}
+.bar{height:100%;width:100%;transform-origin:left center;background:var(--bar);border-radius:3px}
+#summary{margin-top:20px;border-radius:9px;background:#f3f6f2;padding:13px 15px;color:#354d46}
+details{border-top:1px solid var(--line);margin-top:19px;font-size:14px}
+summary{cursor:pointer;font-weight:600;padding:16px 0 1px}
+details[open] summary{padding-bottom:14px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:13px}
+th,td{border-bottom:1px solid #e4e9e3;padding:8px 9px}
+th{font-weight:550;color:var(--quiet)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+#raw{display:inline-block;margin-top:13px}
+#by-worker tr.active{font-weight:600;color:var(--green);background:#eff7f2}
+#by-worker button{font:inherit;min-width:42px;padding:4px 8px}
+#by-worker tr.active button{color:white;background:var(--green);border-color:var(--green)}
+#scaling p{margin-top:11px}
+#ram-note{margin-top:9px}
+.rss{font:12px/1.2 var(--mono);color:var(--quiet);margin-left:auto;white-space:nowrap}
+@media(max-width:520px){.tracklabel{font-size:13px;gap:8px}.duration,.rss{font-size:11px}}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools select{flex:auto}
+.tools button{padding-inline:10px}
+.tools .active{background:var(--ink);color:#fff}
+#proof-note{margin:11px 0 15px;min-height:35px}
+.viewer{position:relative;background:#e6ece7;padding:16px clamp(12px,4.8vw,72px);border-radius:12px;margin-top:8px}
+.sheet{position:relative;margin:auto;max-width:100%;box-shadow:0 2px 6px #12282326;overflow:hidden;background:white}
+.sheet img,.sheet canvas{position:absolute;top:0;left:0;display:block;user-select:none;-webkit-user-drag:none}
+#top-layer{position:absolute;inset:0;background:white;clip-path:inset(0 0 0 var(--pos,50%))}
+#handle{position:absolute;left:var(--pos,50%);width:1.5px;top:0;bottom:0;transform:translateX(-50%);background:var(--orange)}
+#handle::after{position:absolute;display:grid;place-items:center;content:'↔';left:50%;top:48%;width:33px;height:33px;background:var(--orange);color:#fff;line-height:1;font-size:20px;border:2px solid white;box-shadow:0 2px 5px #1242;border-radius:100%;transform:translate(-50%,-50%)}
+#splitter{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;appearance:none;touch-action:pan-y}
+#splitter::-webkit-slider-thumb{appearance:none;width:1px;height:26px}
+.sheet:focus-within{outline:3px solid var(--orange);outline-offset:2px}
+#delta{width:100%;height:100%}
+[hidden],.diff #top-layer,.diff #splitter,.diff #handle{display:none!important}
+.legend{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.legend button{border:0;padding:2px 0;font:12px/1.2 var(--mono);letter-spacing:-.02em;background:none;color:var(--quiet)}
+.legend button:hover{text-decoration:underline}
+#verdict{margin:13px 0 5px;font-weight:580;font-size:14px}
+#viewing{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#viewing a{font-size:13px}
+.proof.big-view{position:fixed;inset:12px;max-width:1100px;max-height:calc(100dvh - 24px);margin:auto;z-index:5;overflow:auto;box-shadow:0 0 0 100vmax #102220b3}
+.big-view .headline{position:sticky;top:-12px;z-index:2;padding:13px 0;background:white}
+.big-view .viewer{padding:26px}
+.tabs{display:flex;gap:6px;padding:4px;align-self:flex-start;background:#eff2ed;border-radius:9px}
+.tabs button{flex:1;border:0;background:transparent;padding:8px 6px;white-space:nowrap;min-width:0}
+.tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #19382e1b}
+pre{border-radius:9px;background:#102e29;color:#dff4e6;font-size:13px;padding:16px;overflow:auto;line-height:1.6;margin:13px 0 11px}
+pre code{font-family:var(--mono)}
+.checkrow{display:flex;align-items:baseline;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.checkrow:first-of-type{margin-top:6px}
+.checkrow b{min-width:130px;white-space:nowrap;font-size:24px;letter-spacing:-.04em;font-weight:590}
+.checkrow p{color:var(--quiet);font-size:14px}
+.quality{margin-top:16px}
+.bottom{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin:34px 0 26px}
+.bottom h3{margin:10px 0 9px}
+footer{padding:21px 0 35px;border-top:1px solid #d2dad3;flex-wrap:wrap}
+@media (min-width:1100px){.proof:not(.big-view){position:sticky;top:14px}}
+@media (max-width:1040px){.grid{grid-template-columns:1fr 1fr;gap:14px}.hero p{max-width:350px}.viewer{padding:16px}.tabs button{font-size:13px}}
+@media (max-width:850px){.grid,.bottom{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column;gap:12px;padding:25px 0 22px}.hero p{max-width:620px}.stack{display:contents}.proof{grid-row:2}nav .eyebrow{display:none}main,nav,footer{width:min(680px,94%)}.bottom{gap:20px}.metric:last-child{padding-left:18px}.hint{font-size:12px}}
+@media (max-width:500px){.panel{padding:16px;border-radius:14px}.label{align-items:flex-start}.eyebrow{font-size:10px}.viewer{padding:10px}.tools{display:grid;grid-template-columns:minmax(0,1fr) auto}.tools #sample{grid-column:1/-1}.tools select{font-size:13px;min-width:0}.tools button{font-size:13px;padding-inline:7px}nav{padding-top:16px}.metric p{font-size:12px}.tabs button{font-size:12px}.metric:last-child{padding-left:14px}.metrics{gap:10px}.big{font-size:35px}.checkrow b{min-width:99px;font-size:19px}.proof.big-view{inset:4px}.big-view .viewer{padding:6px}h2{font-size:21px}.duration{font-size:12px}#workload{min-width:130px;font-size:14px}#replay{font-size:12px;padding:8px}.big-view .headline{top:-10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><svg class="mark" viewBox="0 0 35 35" fill="none" aria-hidden="true"><path d="M2 2H25L33 10V33H2Z" fill="#ff6037"/><path d="M10 9H20A6 6 0 0 1 20 21H14V27H10Z" fill="white"/><path d="M14 13H20A2 2 0 0 1 20 17H14Z" fill="#ff6037"/></svg>PressPDF</div>
+  <div class="row"><span class="eyebrow">Local benchmark &nbsp; / &nbsp; v0.3.0</span><a href="README.md">Read the guide ↗</a></div>
+</nav>
+<main>
+  <div class="hero">
+    <h1>HTML to PDF, timed<span>.</span></h1>
+    <p>Compare end-to-end render times, then drag across the actual output. Native mode trades browser fidelity for speed. Checked mode prints with Chromium.</p>
+  </div>
+  <div class="grid">
+    <div class="stack">
+      <section class="panel">
+        <div class="row headline"><h2>Render time</h2><span class="pill" id="rounds"></span></div>
+        <div class="options">
+          <select id="workload" aria-label="Choose a benchmark">
+            <optgroup label="Separate PDFs">
+              <option value="mixed-1">500 files · 1 worker</option>
+              <option value="mixed-2">500 files · 2 workers</option>
+              <option value="mixed-4">500 files · 4 workers</option>
+              <option value="mixed-8">500 files · 8 workers</option>
+              <option value="mixed-16">500 files · 16 workers</option>
+            </optgroup>
+            <optgroup label="ZIP export">
+              <option value="archive-1">500 in ZIP · 1 worker</option>
+              <option value="archive-2">500 in ZIP · 2 workers</option>
+              <option value="archive-4">500 in ZIP · 4 workers</option>
+              <option value="archive-8">500 in ZIP · 8 workers</option>
+              <option value="archive-16">500 in ZIP · 16 workers</option>
+            </optgroup>
+            <option value="single">1 field report · cold</option>
+            <option value="atlas">1 scripted atlas · 2 pages</option>
+            <option value="raster">96 unique raster images</option>
+            <option value="public">24 public examples</option>
+            <option value="embedded">24 with embedded fonts</option>
+            <option value="heldout">200 files · second seed</option>
+            <option value="wpt">64 CSS stress tests</option>
+          </select>
+          <button id="replay"><svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor" aria-hidden="true"><path d="M1 0L10 5.5 1 11Z"/></svg><span>Replay</span></button>
+        </div>
+        <div aria-live="polite">
+          <p class="note" id="situation"></p>
+          <div id="metrics" class="metrics"></div>
+          <div id="bars"></div>
+          <p id="ram-note" class="hint" hidden>Memory shows median peak RSS from three separate runs. <a href="results/memory.json">Sampling details ↗</a></p>
+          <p id="summary" class="note"></p>
+        </div>
+        <details>
+          <summary>All drivers and measured ranges</summary>
+          <div class="scroll"><table><thead><tr><th>Driver</th><th>Median</th><th>Min–max</th><th>Output</th><th id="rss-head" hidden>Peak RSS</th></tr></thead><tbody id="rows"></tbody></table></div>
+          <p class="hint" style="margin-top:10px">Total output bytes from the last trial. ZIPs use stored entries. Replay animates the measured medians in real time.</p>
+          <p id="memory-method" class="hint" hidden>Each sample sums resident memory across the process tree. Shared pages can count more than once. Brief peaks can be missed. These measurements are outside the timer.</p>
+          <a id="raw">Open raw trials ↗</a>
+        </details>
+        <details id="scaling">
+          <summary id="scale-title">Compare worker counts</summary>
+          <div class="scroll"><table><thead><tr><th>Workers</th><th>PressPDF</th><th>BloodPDF</th><th>Chromium</th></tr></thead><tbody id="by-worker"></tbody></table></div>
+          <p class="hint">Select a worker count to see the corresponding run. Each group ran separately. Check the ranges above for variation. Background load can affect comparisons across worker counts.</p>
+          <p class="hint"><a href="samples/reports.zip" download>Get all 500 native PDFs (ZIP) ↓</a></p>
+        </details>
+      </section>
+      <section class="panel" id="checks">
+        <h2>Fidelity checks</h2>
+        <div id="counts"></div>
+        <p class="note quality">Pixel comparisons use Chromium as the reference. A text match ignores whitespace. A successful render can still differ in spacing, type, or color.</p>
+        <div class="row" style="flex-wrap:wrap"><a class="hint" href="results/fidelity.json">Inspect comparison data ↗</a><a class="hint" href="results/formats.json">Image color samples ↗</a></div>
+      </section>
+      <section class="panel">
+        <div class="row headline"><h2>Change the import</h2><button id="copy">Copy</button></div>
+        <div class="tabs" role="group" aria-label="Driver">
+          <button data-mode="checked" aria-pressed="true">Checked</button>
+          <button data-mode="auto" aria-pressed="false">Automatic</button>
+          <button data-mode="native" aria-pressed="false">Native</button>
+        </div>
+        <pre><code id="snippet"></code></pre>
+        <p class="note" id="policy"></p>
+      </section>
+    </div>
+    <section class="panel proof" id="proof">
+      <div class="row headline"><h2>Page comparison</h2><button id="expand" aria-expanded="false">Enlarge ↗</button></div>
+      <div class="tools">
+        <select id="sample" aria-label="Document preview"></select>
+        <select id="renderer" aria-label="Engine to compare"></select>
+        <button id="diff" aria-pressed="false">Diff</button>
+      </div>
+      <p class="note" id="proof-note"></p>
+      <div class="legend">
+        <button id="all-ref">← Chromium</button>
+        <button id="reset" aria-label="Reset to halfway">50 / 50</button>
+        <button id="all-test">Native →</button>
+      </div>
+      <div class="viewer"><div class="sheet" id="sheet">
+        <img id="ref" alt="Chromium reference page">
+        <div id="top-layer"><img id="test" alt="Candidate PDF page"></div>
+        <canvas id="delta" hidden></canvas>
+        <div id="handle"></div>
+        <input type="range" id="splitter" min="0" max="100" value="50" aria-label="Percentage of Chromium reference visible">
+      </div></div>
+      <p id="verdict"></p>
+      <p class="hint" id="precision"></p>
+      <div id="viewing"><span class="tag" id="pdfsize"></span><a id="ticketdiff" href="samples/ticket.diff.pdf" hidden>Comparison PDF ↗</a><a id="samplefile" href="#">Open PDF ↗</a></div>
+    </section>
+  </div>
+  <section class="bottom">
+    <div><div class="eyebrow">01 &nbsp; / &nbsp; Inputs</div><h3>New layout on every call</h3><p class="detail">The 500 files contain 481 distinct tag sequences. Layouts vary across grids, tables, flex rows and charts. Some source images repeat. No cross-document layout or PDF cache is used.</p></div>
+    <div><div class="eyebrow">02 &nbsp; / &nbsp; Timing</div><h3>From disk to disk</h3><p class="detail">Process start, input, rendering, file writes and shutdown are included. Chrome launches once per trial and reuses pages except in the CSS stress set. Engine order rotates. OS file caches stay enabled. Both binaries use compiler profiles from 9,000 separate documents.</p></div>
+    <div><div class="eyebrow">03 &nbsp; / &nbsp; Scope</div><h3>Different HTML, different results</h3><p class="detail">The independent CSS set uses 64 Web Platform Tests inputs from 16 categories. It measures printing against this browser build. It does not certify CSS conformance or guarantee fixed speedups for arbitrary pages.</p></div>
+  </section>
+</main>
+<footer><span class="eyebrow" id="machine"></span><span class="hint">Local results &nbsp; · &nbsp; No network requests</span></footer>
+<script type="application/json" id="data"><!--results--></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const {bench,memory,stats,pages,images}=JSON.parse(el('data').textContent);
+const names={presspdf:'PressPDF native',bloodpdf:'BloodPDF',chrome:'Chromium',native:'Native · Node',press:'Checked Chromium',auto:'Automatic · Node'};
+const colors={presspdf:'#00765e',bloodpdf:'#bc6846',chrome:'#516d9c',native:'#219387',press:'#888875',auto:'#00765e'};
+const ms=n=>n>=1000?(n/1000).toFixed(3)+' s':n.toFixed(n<10?2:1)+' ms';
+const size=n=>n>999999?(n/1000000).toFixed(2)+' MB':(n/1000).toFixed(1)+' kB';
+const ratio=n=>n.toFixed(n>=10?1:2)+'×';
+const descriptions={
+ 'mixed-1':'One process per driver. The chart compares the standalone binaries with Puppeteer printing through one Chromium page.',
+ 'archive-1':'One worker per engine. The same 500 files go into one uncompressed ZIP instead of 500 separate writes.',
+ public:'24 public BloodPDF examples, including a catalog and two long ledgers. Unmodified HTML. Fonts may differ across engines.',
+ embedded:'The same 24 examples with five IBM Plex font faces supplied to every engine. The extra 28.95 MB count toward render time.',
+ atlas:'A local HTML file loads print CSS, fonts, a lazy photo, a background and a JavaScript chart. All drivers use file navigation and wait for the page’s ready signal. Automatic mode routes navigation to Chromium.',
+ raster:'One distinct image per document. The 96 inputs include 32 JPEGs, 32 RGB PNGs and 32 transparent PNGs. Each HTML file varies the grid or flex rows, crop, page size or image placement.',
+ single:'A new process prints one field report with maps, a chart and a table. Browser startup is included.',
+ heldout:'A second seed produces 200 new documents with 197 distinct tag sequences. Each engine uses one worker.',
+ wpt:'Four independent HTML files from each of 16 WPT CSS categories. Each file starts on a fresh page in the same browser.'
+};
+function metric(big,caption){return `<div class="metric"><div class="big">${big}</div><p>${caption}</p></div>`}
+function check(big,caption){return `<div class="checkrow"><b>${big}</b><p>${caption}</p></div>`}
+const test=bench['mixed-1'];
+el('machine').textContent=test.cpu+'  /  '+test.machine.split('-').slice(0,2).join(' ')+'  /  Chrome '+test.chromium.split('/')[1].split('.')[0]+'  /  Blood 0.0.25';
+const quality=stats['mixed-1-presspdf'], publicDocs=stats['public-presspdf'], refs=stats['wpt-press'];
+const shared=stats['embedded-presspdf'];
+const workloads=Object.keys(bench).filter(key=>stats[key+'-press']);
+const countPages=(suffix,field)=>workloads.reduce((total,key)=>total+stats[key+'-press'+suffix][field],0);
+const checkedTotal=countPages('','referencePages');
+const checkedReady=countPages('-decoded','exactPages');
+const checkedLoad=countPages('','exactPages');
+const pictures=['public-sources','mixed-1-sources','raster-sources'].map(key=>stats[key]);
+const imageTotal=pictures.reduce((n,r)=>n+r.PNG+r.JPEG,0);
+el('counts').innerHTML=[
+  check(quality.sameTextWithoutWhitespace+'/'+quality.documents,'generated documents matched per-page text without whitespace, page counts and link targets.'),
+  check(quality.exactPages+'/'+quality.referencePages,'generated native pages were pixel-identical to Chromium at 120 dpi.'),
+  check(publicDocs.sameTextWithoutWhitespace+'/'+publicDocs.documents,'original public files matched per-page text without whitespace. Font substitution affects wrapping and pagination.'),
+  check(shared.sameTextWithoutWhitespace+'/'+shared.documents,'public files matched per-page text without whitespace when every renderer received IBM Plex.'),
+  check(imageTotal,'PNG and JPEG occurrences retained their source pixels or JPEG streams across the 500 mixed files, the 96 image tests and the public originals.'),
+  check(refs.exactPages+'/'+refs.referencePages,'independent CSS pages matched direct Chromium pixel for pixel in checked mode at 144 dpi.'),
+  check(checkedLoad+'/'+checkedTotal,'checked pages matched the timed Chromium reference pixel for pixel at 144 dpi. The timing harness ordinarily prints after load.'),
+  check(checkedReady+'/'+checkedTotal,'checked pages matched a separate Chromium run at 144 dpi after both waited for image decoding and web fonts. This verification run is outside the timer.')
+].join('');
+let frame=0;
+function showWorkers(key,run){
+  const box=el('scaling');
+  box.hidden=run.corpus!=='mixed';
+  if(box.hidden) return;
+  const label=run.archive?'ZIP export':'separate PDFs';
+  el('scale-title').textContent='Compare worker counts · '+label;
+  const cases=Object.entries(bench).filter(([,entry])=>entry.corpus==='mixed' && entry.archive===run.archive);
+  el('by-worker').innerHTML=cases.sort((a,b)=>a[1].workers-b[1].workers).map(([id,b])=>{
+    const cells=['presspdf','bloodpdf','chrome'].map(k=>'<td>'+ms(b.mediansMs[k])+'</td>').join('');
+    return '<tr class="'+(id===key?'active':'')+'"><td><button data-case="'+id+'" aria-pressed="'+(id===key)+'">'+b.workers+'</button></td>'+cells+'</tr>';
+  }).join('');
+}
+el('by-worker').onclick=event=>{
+  const id=event.target.closest('[data-case]')?.dataset.case;
+  if(!id) return;
+  el('workload').value=id;
+  el('workload').dispatchEvent(new Event('change'));
+  el('workload').focus({preventScroll:true});
+  el('workload').scrollIntoView({block:'nearest'});
+};
+function showBars(replay=false){
+  cancelAnimationFrame(frame);
+  const key=el('workload').value,b=bench[key],t=b.mediansMs;
+  const rss=memory[key]?.medianPeakBytes;
+  for(const section of ['ram-note','rss-head','memory-method']) el(section).hidden=!rss;
+  const full=key==='wpt'||key==='atlas';
+  const drivers=full?['auto','chrome','press']:['presspdf','bloodpdf','chrome'];
+  const limit=Math.max(...drivers.map(k=>t[k]));
+  el('rounds').textContent='Median · '+b.rounds+' trials';
+  if(!replay) showWorkers(key,b);
+  el('situation').textContent=descriptions[key] ?? (b.workers+' native workers or '+b.workers+' pages in one browser. Each engine writes '+(b.archive?'one uncompressed ZIP containing 500 PDFs.':'500 separate PDF files.'));
+  el('metrics').innerHTML=full
+    ?metric(b.autoRoutes[0].native+'/'+b.documents,'rendered natively in auto mode')+metric(ratio(t.chrome/t.auto),'Chromium time ÷ automatic')
+    :metric(ratio(t.chrome/t.presspdf),'Chromium time ÷ native')+metric(ratio(t.bloodpdf/t.presspdf),'BloodPDF time ÷ native');
+  const ram=id=>rss?`<span class="rss">${(rss[id]/1e6).toFixed(1)} MB</span>`:'';
+  el('bars').innerHTML=drivers.map(id=>`<div><div class="tracklabel"><span>${names[id]}</span>${ram(id)}<span class="duration"></span></div><div class="track"><div class="bar" style="--bar:${colors[id]}"></div></div></div>`).join('');
+  const msg=key==='atlas'
+    ?'The native engine cannot execute this script. All drivers used Chromium. Both checked and automatic prints matched the reference on both pages.'
+    :full
+    ?`Automatic mode used Chromium for ${b.autoRoutes[0].chromium} inputs. Of all ${b.documents} documents, ${stats['wpt-auto'].exact} matched Chromium exactly in automatic mode and ${refs.exact} in checked mode.`
+    :t.native
+      ?`The one-line native Node import took ${ms(t.native)} (${ratio(t.chrome/t.native)} vs Chromium). The checked import took ${ms(t.press)}. Both include Node startup.`
+      :key==='public'||key==='embedded'
+        ?`Mean absolute RGB error from Chromium at 144 dpi, on a 0–255 scale, was ${stats[key+'-presspdf'].averageChannelErrorOnEqualLengthDocs.toFixed(2)} for PressPDF and ${stats[key+'-bloodpdf'].averageChannelErrorOnEqualLengthDocs.toFixed(2)} for BloodPDF. Averages include white space and only documents with matching page counts.`
+      :b.archive
+        ?`All ${stats[key].matchesSeparateNativeFiles} native entries matched the separate native PDFs byte for byte. ZIP timing applies only to this output format.`
+        :`This run produced ${size(b.pdfBytesLastRound.presspdf)} of native PDFs and ${size(b.pdfBytesLastRound.chrome)} of Chromium PDFs. The sizes reflect different rendering choices.`;
+  el('summary').textContent=msg;
+  el('rows').innerHTML=Object.keys(t).map(id=>{
+    const values=b.timesMs[id];
+    return `<tr><td>${names[id]}</td><td>${ms(t[id])}</td><td>${ms(Math.min(...values))}–${ms(Math.max(...values))}</td><td>${size(b.pdfBytesLastRound[id])}</td>${rss?'<td>'+size(rss[id])+'</td>':''}</tr>`;
+  }).join('');
+  el('raw').href='results/'+key+'.json';
+  const bars=[...el('bars').querySelectorAll('.bar')];
+  const numbers=[...el('bars').querySelectorAll('.duration')];
+  const start=performance.now();
+  function tick(now){
+    const elapsed=replay?now-start:limit;
+    drivers.forEach((id,i)=>{
+      const duration=Math.min(elapsed,t[id]);
+      bars[i].style.transform='scaleX('+duration/limit+')';
+      numbers[i].textContent=ms(duration);
+    });
+    const running=elapsed<limit;
+    el('replay').disabled=running;
+    el('replay').lastElementChild.textContent=running?'Running':'Replay';
+    if(running) frame=requestAnimationFrame(tick);
+  }
+  tick(start);
+}
+el('replay').onclick=()=>showBars(true);
+el('workload').onchange=()=>{showBars(false);previewWorkload()};
+showBars();
+function selectDriver(mode){
+  document.querySelectorAll('[data-mode]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.mode===mode));
+  const suffix=mode==='checked'?'':'/'+mode;
+  el('snippet').textContent="import puppeteer from 'presspdf"+suffix+"';";
+  el('policy').textContent=({
+    checked:'For arbitrary, trusted HTML. Chromium runs the page and checks images and fonts before saving. Install the local package first.',
+    native:'For tested, self-contained HTML. The native driver supports setContent and pdf. It rejects known unsupported features. Layout may differ.',
+    auto:'For trusted static content with occasional browser needs. A page stays in Chromium after fallback. Check page.lastRenderer after each print.'
+  })[mode];
+}
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>selectDriver(btn.dataset.mode));
+selectDriver('checked');
+el('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(el('snippet').textContent);el('copy').textContent='Copied'}
+  catch{
+    const selection=getSelection(),range=document.createRange();range.selectNodeContents(el('snippet'));selection.removeAllRanges();selection.addRange(range);
+    el('copy').textContent='Selected';
+  }
+  setTimeout(()=>el('copy').textContent='Copy',1200);
+};
+let pageIndex=0,renderId=0,changed=-1;
+const sheet=el('sheet'),slider=el('splitter'),proof=el('proof');
+for(const [i,item] of pages.entries()){
+  const joined=pages.filter(v=>v.title===item.title).length>1;
+  el('sample').add(new Option(item.title+(joined?' · '+item.page:''),i));
+}
+function divide(n){
+  slider.value=n;
+  sheet.style.setProperty('--pos',n+'%');
+  el('reset').textContent=n+' / '+(100-n);
+}
+slider.oninput=()=>divide(+slider.value);
+el('reset').onclick=()=>{difference(false);divide(50)};
+el('all-ref').onclick=()=>{difference(false);divide(100)};
+el('all-test').onclick=()=>{difference(false);divide(0)};
+el('expand').onclick=()=>{
+  const big=proof.classList.toggle('big-view');
+  el('expand').textContent=big?'Close ×':'Enlarge ↗';
+  el('expand').setAttribute('aria-expanded',big);
+  document.body.style.overflow=big?'hidden':'';
+  if(big){proof.scrollTop=0;el('expand').focus()}
+};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && proof.classList.contains('big-view')) el('expand').click();
+  if(e.key!=='Tab'||!proof.classList.contains('big-view')) return;
+  const focusable=[...proof.querySelectorAll('button:not([disabled]),select,input,a')].filter(item=>item.offsetWidth);
+  if(e.shiftKey && document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1).focus()}
+  else if(!e.shiftKey && document.activeElement===focusable.at(-1)){e.preventDefault();focusable[0].focus()}
+});
+function buildDiff(){
+  const canvas=el('delta'),w=canvas.width,h=canvas.height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  function read(id){
+    ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.drawImage(el(id),0,0);
+    return ctx.getImageData(0,0,w,h);
+  }
+  const left=read('ref'),right=read('test'),pixels=left.data,b=right.data;
+  let count=0;
+  for(let i=0;i<pixels.length;i+=4){
+    const d=Math.max(Math.abs(pixels[i]-b[i]),Math.abs(pixels[i+1]-b[i+1]),Math.abs(pixels[i+2]-b[i+2]));
+    if(d){count++;pixels[i]=229;pixels[i+1]=65;pixels[i+2]=20}
+    else{const g=209+Math.round((pixels[i]+pixels[i+1]+pixels[i+2])*46/765);pixels[i]=pixels[i+1]=pixels[i+2]=g}
+  }
+  ctx.putImageData(left,0,0);
+  changed=100*count/(w*h);
+}
+function difference(on){
+  if(on && changed<0) buildDiff();
+  el('diff').setAttribute('aria-pressed',on);
+  el('diff').classList.toggle('active',on);
+  el('delta').hidden=!on;
+  sheet.classList.toggle('diff',on);
+  const current=pages[pageIndex].renderers[el('renderer').value];
+  el('verdict').textContent=on?changed.toFixed(3)+'% of raster pixels differ':current.same?'Pixel-identical on this page at 144 dpi':'The rendered pages differ at 144 dpi';
+  el('precision').textContent=on?'Orange marks any RGB difference. Pages align at the top left on white. The percentage includes blank space.':'Drag the divider or use the arrow keys. Each image comes from a PDF rendered at 144 dpi.';
+}
+el('diff').onclick=()=>difference(el('delta').hidden);
+async function drawSample(){
+  const request=++renderId;
+  const item=pages[pageIndex],driver=el('renderer').value;
+  const first=item.renderers.chrome,second=item.renderers[driver];
+  const w=Math.max(first.width,second.width),h=Math.max(first.height,second.height);
+  el('diff').disabled=true;changed=-1;
+  difference(false);divide(50);
+  el('proof-note').textContent=item.description;
+  el('all-test').textContent=names[driver]+' →';
+  el('ticketdiff').hidden=item.title!=='Gallery pass'||driver!=='presspdf';
+  el('samplefile').hidden=!second.link;
+  if(second.link) el('samplefile').href=second.link;
+  el('pdfsize').textContent='Page '+item.page+' / '+second.pages+' · '+size(second.bytes)+' total';
+  sheet.style.aspectRatio=w+'/'+h;
+  el('delta').width=w;el('delta').height=h;
+  try{
+    await Promise.all([[el('ref'),first],[el('test'),second]].map(([img,desc])=>{
+      img.style.width=desc.width*100/w+'%';img.style.height=desc.height*100/h+'%';
+      img.src=images[desc.key];return img.decode();
+    }));
+    if(request===renderId)el('diff').disabled=false;
+  }catch(error){
+    if(request===renderId)el('verdict').textContent='Preview failed to decode. '+error.message;
+  }
+}
+function changeSample(){
+  pageIndex=+el('sample').value;
+  const item=pages[pageIndex];
+  el('renderer').replaceChildren();
+  for(const key of Object.keys(item.renderers)){
+    if(key!=='chrome')el('renderer').add(new Option(names[key],key));
+  }
+  el('renderer').value=item.focus;
+  drawSample();
+}
+el('sample').onchange=changeSample;
+el('renderer').onchange=drawSample;
+function previewWorkload(){
+  const name=el('workload').value;
+  const group=/^(mixed-|archive-)/.test(name)?'mixed-1':name;
+  const first=pages.findIndex(p=>p.case===group);
+  if(first>=0) el('sample').value=first;
+  changeSample();
+}
+previewWorkload();
+</script>
+</body>
+</html>

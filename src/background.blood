@@ -1,0 +1,159 @@
+namespace presspdf
+
+fn bg_size(mut s:Style,v:str) fails { Unsupported } {
+    s.sizing=match v {
+        "auto"|"auto auto" => 0u8,
+        "contain" => 1u8,
+        "cover" => 2u8,
+        "100% 100%" => 3u8,
+        "100%"|"100% auto" => 4u8,
+        "auto 100%" => 5u8,
+        _ => fail Unsupported {reason:"Unsupported background size"},
+    }
+}
+
+fn fraction(v:str) -> f64 fails { Unsupported } {
+    if v=="center" { return 0.5 }
+    if v=="top" || v=="left" || v=="0" { return 0.0 }
+    if v=="bottom" || v=="right" { return 1.0 }
+    if v.ends_with("%") { return number(v[0..v.len()-1])?/100.0 }
+    fail Unsupported {reason:"Use relative background positions"}
+}
+
+fn bg_position(mut s:Style,v:str) fails { Unsupported } {
+    let parts=v.split_whitespace()
+    if parts.is_empty() || parts.len()>2 { fail Unsupported {reason:"Unsupported background position"} }
+    let flip=parts[0]=="top" || parts[0]=="bottom" || (parts.len()==2 && (parts[1]=="left" || parts[1]=="right"))
+    let first=fraction(parts[0])?
+    let second=if parts.len()==1 { 0.5 } else { fraction(parts[1])? }
+    s.bg_x=if flip { second } else { first }
+    s.bg_y=if flip { first } else { second }
+}
+
+fn background(mut s:Style,key:str,v:str) fails { Unsupported } {
+    if key=="background-color" { s.bg=color(v)?
+        return
+    }
+    if key=="background" {
+        s.bg=CLEAR
+        s.norepeat=false
+        s.bg_x=0.0
+        s.bg_y=0.0
+        s.sizing=0
+    }
+    s.back=""
+    if v=="none" { return }
+    if (v.starts_with("linear-gradient(") || v.starts_with("radial-gradient(")) && v.ends_with(")") {
+        s.back=v.clone()
+    } else if v.starts_with("url(") {
+        let stop=v.find(")") ?? v.len()
+        if stop==v.len() { fail Unsupported {reason:"Unclosed background URL"} }
+        let uri=v[4..stop].trim().trim_matches("\"'")
+        if !uri.starts_with("data:image/") { fail Unsupported {reason:"External background images need a browser"} }
+        s.back=uri.clone()
+        let rest=v[stop+1..v.len()].trim()
+        if rest.is_empty() { return }
+        let pos=""
+        let sizes=""
+        let size=false
+        for word in rest.replace("/"," / ").split_whitespace() {
+            if word=="no-repeat" { s.norepeat=true }
+            else if word=="repeat" { s.norepeat=false }
+            else if word=="/" { size=true }
+            else if word.starts_with("#") { s.bg=color(word)? }
+            else if size { sizes.push("$word ") }
+            else { pos.push("$word ") }
+        }
+        if !pos.is_empty() { bg_position(mut s,pos.trim())? }
+        if !sizes.is_empty() { bg_size(mut s,sizes.trim())? }
+    } else if key=="background" { s.bg=color(v)? }
+    else { fail Unsupported {reason:"Unsupported CSS background image"} }
+}
+
+fn push_image(mut scene:Scene,src:str) -> u64 fails { Unsupported } {
+    let index=scene.images.len()
+    let prior=scene.sources.get_str(src) ?? index
+    if prior<index { return prior }
+    if scene.pixels>=24000000 { fail Unsupported {reason:"Image budget exceeded"} }
+    let img=raster(src,24000000-scene.pixels)?
+    scene.pixels+=img.width.to_u64()*img.height.to_u64()
+    let _=scene.sources.ensure_str(src,index)
+    scene.images.push(move img)
+    index
+}
+
+fn bg_tiles(mut out:str,s:Style,w:f64,h:f64,scene:Scene,index:u64,vector:bool) fails { Unsupported } {
+    let width=if vector { scene.art[index].w } else { natural_width(scene.images[index])*0.75 }
+    let height=if vector { scene.art[index].h } else { natural_height(scene.images[index])*0.75 }
+    if width<=0.0 || height<=0.0 { fail Unsupported {reason:"Invalid tile size"} }
+    let sx=w/width
+    let sy=h/height
+    let scale=match s.sizing {
+        1=>smaller(sx,sy),2=>larger(sx,sy),4=>sx,5=>sy,_=>1.0,
+    }
+    width=if s.sizing==3 { w } else { width*scale }
+    height=if s.sizing==3 { h } else { height*scale }
+    if width<=0.0 || height<=0.0 { fail Unsupported {reason:"Invalid CSS image size"} }
+    let start=(w-width)*s.bg_x
+    let y=(h-height)*s.bg_y
+    if !s.norepeat {
+        start-=std.f64.ceil(start/width)*width
+        y-=std.f64.ceil(y/height)*height
+    }
+    let count:u64=0
+    while y<h {
+        let x=start
+        while x<w {
+            if count>=4096 { fail Unsupported {reason:"Too many background tiles"} }
+            count+=1
+            if vector {
+                if out.len()+scene.art[index].ops.len()>16777216 { fail Unsupported {reason:"SVG tile content limit"} }
+                draw_art(mut out,scene.art[index],x,y,width,height,0)
+            } else {
+                out.push("q ")
+                image_transform(mut out,scene.images[index].orientation,x,y,width,height)
+                out.push(" cm /I$index Do Q\n")
+            }
+            if s.norepeat { break }
+            x+=width
+        }
+        if s.norepeat { break }
+        y+=height
+    }
+}
+
+fn prepare_boxes(mut scene:Scene,nodes:Vec<Node>) fails { Unsupported } {
+    let has_layers=false
+    for i in 0..scene.marks.len() {
+        if scene.marks[i].kind!=.Box { continue }
+        let id=scene.marks[i].id
+        let s=nodes[id].style
+        if s.opacity!=1.0 { has_layers=true }
+        if !s.shadow.is_empty() {
+            let x=scene.marks[i].x
+            let y=scene.marks[i].y
+            let w=scene.marks[i].w
+            let h=scene.marks[i].h
+            soft_shadow(mut scene,id,s,x,y,w,h)?
+        }
+        if s.back.is_empty() { continue }
+        let w=scene.marks[i].w
+        let h=scene.marks[i].h
+        if w<=0.0 || h<=0.0 { continue }
+        let ops="q\n"
+        translate(mut ops,scene.marks[i].x,scene.marks[i].y)
+        styled_outline(mut ops,s,0.0,0.0,w,h,0.0)
+        ops.push("W n\n")
+        if s.back.starts_with("linear-gradient(") || s.back.starts_with("radial-gradient(") {
+            gradient(mut scene,mut ops,i*2+1,s.back,w,h)?
+        } else {
+            let vector=s.back.starts_with("data:image/svg+xml")
+            let idx=if vector { external_svg(mut scene,s.back)? } else { push_image(mut scene,s.back)? }
+            translate(mut ops,s.left.size,s.top.size)
+            bg_tiles(mut ops,s,w-s.left.size-s.right.size,h-s.top.size-s.bottom.size,scene,idx,vector)?
+        }
+        ops.push("Q\n")
+        scene.marks[i].value=move ops
+    }
+    if has_layers { prepare_layers(mut scene,nodes)? }
+}

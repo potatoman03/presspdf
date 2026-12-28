@@ -1,0 +1,134 @@
+namespace presspdf
+
+fn scalar(c:u32) -> u32 { c }
+fn encoded_text(mut out:str,value:str,tt:TrueType,kern:bool) fails { Unsupported } {
+    let pairs=kern && !tt.kern.heads.is_empty()
+    let prev:u64=0
+    if pairs { out.push("[") }
+    out.push("<")
+    for c in value.chars() {
+        let g=glyph(tt,c)
+        if g==0 || g>=tt.glyphs || (c>=768 && c<=879) || (c>=1424 && c<=3583) {
+            fail Unsupported {reason:"Missing glyph or text requires complex shaping"}
+        }
+        if pairs {
+            let shift=pair_shift(tt,prev,g)
+            if shift!=0.0 {
+                out.push(">")
+                decimal(mut out,-1000.0*shift/tt.em)
+                out.push("<")
+            }
+            prev=g
+        }
+        std.text.push_hex_u64_upper(mut out,g,4)
+    }
+    out.push(">")
+    if pairs { out.push("] TJ") } else { out.push(" Tj") }
+}
+
+fn unicode_map(codes:Vec<u32>) -> str {
+    let out="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+    let i:u64=0
+    while i<codes.len() {
+        let body=""
+        let count:u64=0
+        while i<codes.len() && count<100 {
+            if codes[i]!=0 {
+                body.push("<")
+                std.text.push_hex_u64_upper(mut body,i,4)
+                body.push("> <")
+                let u=codes[i].to_u64()
+                if u<65536 { std.text.push_hex_u64_upper(mut body,u,4) }
+                else {
+                    std.text.push_hex_u64_upper(mut body,55296+(u-65536)/1024,4)
+                    std.text.push_hex_u64_upper(mut body,56320+(u-65536)%1024,4)
+                }
+                body.push(">\n")
+                count+=1
+            }
+            i+=1
+        }
+        if count>0 {
+            out.push("$count beginbfchar\n")
+            out.push(body)
+            out.push("endbfchar\n")
+        }
+    }
+    out.push("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n")
+    out
+}
+
+fn include_text(mut codes:Vec<u32>,value:str,tt:TrueType) fails { Unsupported } {
+    for c in value.chars() {
+        let g=glyph(tt,c)
+        if g==0 || g>=tt.glyphs { fail Unsupported {reason:"Missing glyph in embedded font"} }
+        if codes[g]!=0 && codes[g]!=c { fail Unsupported {reason:"Ambiguous Unicode glyph mapping"} }
+        codes[g]=scalar(c)
+    }
+}
+
+// One Type 0 font, descendant, descriptor, outline stream and ToUnicode map.
+fn embed(mut file:Pdf,index:u64,tt:TrueType,marks:Vec<Mark>,labels:Vec<Label>,nodes:Vec<Node>) fails { Unsupported } {
+    let codes=Vec.filled(tt.glyphs,0u32)
+    for a in marks {
+        if a.kind!=.Text || font_id(nodes[a.id].style.face)!=index { continue }
+        let f=nodes[a.id].style.face
+        if f.small_caps { include_text(mut codes,capital(a.value,f.turkic),tt)? }
+        else { include_text(mut codes,a.value,tt)? }
+    }
+    for label in labels {
+        if label.font==index { include_text(mut codes,label.value,tt)? }
+    }
+    let widths="["
+    let open=false
+    for g in 0..codes.len() {
+        if codes[g]!=0 {
+            if !open { widths.push("$g [") }
+            space_num(mut widths,1000.0*metric(tt,g))
+            open=true
+        } else if open {
+            widths.push(" ] ")
+            open=false
+        }
+    }
+    if open { widths.push(" ]") }
+    widths.push("]")
+    let stream=outline_stream(tt,codes)?
+    let name=stream.name
+    let descendant=file.offsets.len()+2
+    let descriptor=descendant+1
+    let blob=descriptor+1
+    let mapping=blob+1
+    begin(mut file)
+    file.out.push_str("<< /Type /Font /Subtype /Type0 /BaseFont /$name /Encoding /Identity-H /DescendantFonts [$descendant 0 R] /ToUnicode $mapping 0 R >>\nendobj\n")
+    begin(mut file)
+    file.out.push_str("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /$name /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor $descriptor 0 R /CIDToGIDMap /Identity /W ")
+    file.out.push_str(widths)
+    file.out.push_str(" >>\nendobj\n")
+    begin(mut file)
+    let flags=if tt.italic { 96u64 } else { 32u64 }
+    let angle=if tt.italic { "-12" } else { "0" }
+    let info="<< /Type /FontDescriptor /FontName /$name /Flags $flags /FontBBox ["
+    let scale=1000.0/tt.em
+    for v in tt.bbox { space_num(mut info,v*scale) }
+    info.push(" ] /Ascent")
+    space_num(mut info,tt.ascent*scale)
+    info.push(" /Descent")
+    space_num(mut info,tt.descent*scale)
+    info.push(" /CapHeight")
+    space_num(mut info,tt.ascent*scale)
+    info.push(" /ItalicAngle $angle /StemV 80 /FontFile2 $blob 0 R >>\nendobj\n")
+    file.out.push_str(info)
+    begin(mut file)
+    let raw=stream.uncompressed
+    let n=stream.data.len()
+    file.out.push_str("<< /Filter /FlateDecode /Length1 $raw /Length $n >>\nstream\n")
+    file.out.push_bytes(stream.data.view_of())
+    file.out.push_str("\nendstream\nendobj\n")
+    begin(mut file)
+    let map=unicode_map(codes)
+    let len=map.len()
+    file.out.push_str("<< /Length $len >>\nstream\n")
+    file.out.push_str(map)
+    file.out.push_str("endstream\nendobj\n")
+}

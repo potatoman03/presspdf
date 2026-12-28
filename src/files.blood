@@ -1,0 +1,130 @@
+namespace presspdf
+
+// This is the only path that expands local references. Stdin and JSON jobs
+// pass a pure Tree to the renderer and do not receive the filesystem effect.
+struct Assets {
+    root:str
+    bytes:u64
+    requests:u64=0
+}
+
+fn asset_path(parent:str,raw:str) -> str fails { Unsupported } {
+    let stop=std.bytes.find_byte2(raw,0,raw.len(),35,63)
+    let url=""
+    std.enc.push_percent_decode(mut url,raw[0..stop]) ?? fail Unsupported {reason:"Invalid percent-encoded path"}
+    if url.is_empty() || url.starts_with("/") || url.contains(":") || url.contains("\\") {
+        fail Unsupported {reason:"Native file mode needs a relative local asset"}
+    }
+    for c in url.chars() {
+        if c<32 || c==127 { fail Unsupported {reason:"Control character in local asset path"} }
+    }
+    let path=std.path.normalize(std.path.join(parent,url))
+    if path=="." || path==".." || path.starts_with("../") || path.starts_with("/") || path.len()>4096 {
+        fail Unsupported {reason:"Asset must be in the HTML directory or one of its children"}
+    }
+    path
+}
+
+fn local_bytes(mut files:Assets,path:str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Unsupported } {
+    files.requests+=1
+    if files.requests>512 || files.bytes>=16777216 { fail Unsupported {reason:"Too many local assets or bytes"} }
+    let prefix=files.root.clone()
+    let parts=path.split("/")
+    if parts.len()>64 { fail Unsupported {reason:"Asset path is too deep"} }
+    for k in 0..parts.len()-1 {
+        if parts[k].is_empty() || parts[k]==".." { fail Unsupported {reason:"Invalid asset path"} }
+        prefix=std.path.join(prefix,parts[k])
+        let stat=std.sys.Fs.lstat(prefix) ?? fail Unsupported {reason:"Missing asset directory: $prefix"}
+        if !(stat.kind is .Dir) { fail Unsupported {reason:"Asset directory must not be a symlink: $prefix"} }
+    }
+    let file=std.path.join(files.root,path)
+    let bytes=std.sys.Fs.read_regular_bounded_nofollow(file,16777216-files.bytes) ?? fail Unsupported {reason:"Cannot read regular local asset within limit: $path"}
+    files.bytes+=bytes.len()
+    move bytes
+}
+
+fn asset_url(mut files:Assets,parent:str,url:str,css:bool) -> str needs { std.sys.Fs } fails { Unsupported } {
+    if url.starts_with("data:") || css && url.starts_with("#") { return url.clone() }
+    let path=asset_path(parent,url)?
+    let name=std.text.ascii_lower_str(path.clone())
+    let kind=if name.ends_with(".jpg") || name.ends_with(".jpeg") { "image/jpeg" }
+        else if name.ends_with(".png") { "image/png" }
+        else if name.ends_with(".gif") { "image/gif" }
+        else if name.ends_with(".bmp") { "image/bmp" }
+        else if name.ends_with(".svg") { "image/svg+xml" }
+        else if name.ends_with(".webp") { "image/webp" }
+        else if css && name.ends_with(".ttf") { "font/ttf" }
+        else { fail Unsupported {reason:"Unsupported local resource: $path"} }
+    let bytes=local_bytes(mut files,path)?
+    let out="data:$kind;base64,"
+    std.enc.push_base64(mut out,bytes.view_of(),bytes.len(),.Standard)
+    out
+}
+
+fn relative_css(mut files:Assets,parent:str,css:str) -> str needs { std.sys.Fs } fails { Unsupported } {
+    let out=""
+    let i:u64=0
+    while i<css.len() {
+        let start=css.find_fold_from("url(",i) ?? css.len()
+        if start==css.len() {
+            out.push(css[i..css.len()])
+            break
+        }
+        out.push(css[i..start])
+        let pos=skip_space(css,start+4)
+        if pos==css.len() { fail Unsupported {reason:"Missing resource URL"} }
+        let q=css.byte(pos)
+        let quoted=q==34 || q==39
+        let begin=if quoted { pos+1 } else { pos }
+        let end=std.text.find_byte_in(css,begin,css.len(),if quoted { q } else { 41 })
+        if end==css.len() { fail Unsupported {reason:"Unclosed resource URL"} }
+        let stop=if quoted { skip_space(css,end+1) } else { end }
+        if stop>=css.len() || css.byte(stop)!=41 { fail Unsupported {reason:"Invalid resource URL"} }
+        let url=asset_url(mut files,parent,css[begin..end].trim(),true)?
+        out.push("url(")
+        out.push(url)
+        out.push(")")
+        i=stop+1
+    }
+    out
+}
+
+fn render_local(path:str) -> Vec<u8> needs { std.sys.Fs } fails { Unsupported } {
+    let bytes=std.sys.Fs.read_regular_bounded_nofollow(path,16777216) ?? fail Unsupported {reason:"Cannot read HTML file within limit: $path"}
+    let html=std.bytes.Bytes.into_str(move bytes) ?? fail Unsupported {reason:"Expected UTF-8 HTML"}
+    let tree=parse(html,true)?
+    let files=Assets {root:std.path.parent(path) ?? ".",bytes:html.len()}
+    let css=""
+    for i in 1..tree.nodes.len() {
+        let tag=tree.nodes[i].tag.clone()
+        if tag=="#" { continue }
+        if tag=="link" || tag=="style" {
+            if !printed_style(tree.nodes[i])? { continue }
+            if tag=="link" {
+                let src=asset_path(".",attr(tree.nodes[i],"href"))?
+                if !std.text.ascii_lower_str(src.clone()).ends_with(".css") { fail Unsupported {reason:"Use a local .css stylesheet"} }
+                let data=local_bytes(mut files,src)?
+                let text=std.bytes.Bytes.into_str(move data) ?? fail Unsupported {reason:"Stylesheets must be UTF-8"}
+                css.push(relative_css(mut files,std.path.parent(src) ?? ".",uncomment(text)?)?)
+            } else {
+                css.push(relative_css(mut files,".",uncomment(tree.nodes[i].text)?)?)
+            }
+            css.push("\n")
+        }
+        if !tree.nodes[i].inline_css.is_empty() {
+            let decl=relative_css(mut files,".",uncomment(tree.nodes[i].inline_css)?)?
+            tree.nodes[i].inline_css=move decl
+        }
+        if tag=="img" {
+            for j in 0..tree.nodes[i].attrs.len() {
+                if tree.nodes[i].attrs[j].key=="src" {
+                    let url=asset_url(mut files,".",tree.nodes[i].attrs[j].value,false)?
+                    tree.nodes[i].attrs[j].value=move url
+                }
+            }
+        }
+    }
+    tree.css=move css
+    let job=Job {html:"",letter:false,landscape:false,margins:[0.0,0.0,0.0,0.0]}
+    render_tree(move tree,job)?
+}

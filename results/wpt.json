@@ -1,0 +1,148 @@
+{
+  "driverHashes": {
+    "press.mjs": "fb9d08705daa8c4d7ebc582e32bc141296e29aafba5614770ae1169371a98882",
+    "native.mjs": "4660f1a25265c044eb2b19c60859d68dbe7ad839ec68aeb42e753a6c7e568b9f",
+    "auto.mjs": "5222093bcffb8ea4d0fc0fab255c0f67ba4eefe09cb5ee07bc10f3e18fcd2c8b",
+    "output.mjs": "a41927a982087f20171e21635ab446d5d3fe75dbc8c60e82791c5855e4ec6d35",
+    "bench/browser.mjs": "3dd34463e2dad3087bb2a99d23c4ff57f19af57e4471eb05ea60c1a1479b65db",
+    "bench/stored-zip.mjs": "00d4f92260d3deb967e500ad2ad51bcc639a417ae866d438f1d23ec740852a7d",
+    "bench/run.py": "8db67add26f0f351a628a92d57a4fcbf52e06b18dbb2f93bb62ca4d6d634d757",
+    "bench/baseline.blood.in": "05a45ba855b59a1f5a0843921a3f3ba170885e2de89d29cd60ae6af49b2db916",
+    "package-lock.json": "dcd12e7690cb5ac10f4016357b13ad1561c38fe96d6f11fd9adf52475fb5a5a3"
+  },
+  "loadAverage1mBeforeRounds": [
+    4.31,
+    4.32,
+    3.89,
+    3.84,
+    4.11,
+    4.48
+  ],
+  "corpus": "wpt",
+  "archive": false,
+  "documents": 64,
+  "htmlBytes": 67921,
+  "sha256": "e4eb2f640c8b0c202a3fbd1d3134978dfc680223eb078ddeb90c6b9ca24b5abe",
+  "rounds": 6,
+  "workers": 1,
+  "order": [
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ],
+    [
+      "chrome",
+      "press",
+      "auto"
+    ],
+    [
+      "press",
+      "auto",
+      "chrome"
+    ],
+    [
+      "auto",
+      "chrome",
+      "press"
+    ]
+  ],
+  "freshPages": true,
+  "autoRoutes": [
+    {
+      "native": 7,
+      "chromium": 57
+    },
+    {
+      "native": 7,
+      "chromium": 57
+    },
+    {
+      "native": 7,
+      "chromium": 57
+    },
+    {
+      "native": 7,
+      "chromium": 57
+    },
+    {
+      "native": 7,
+      "chromium": 57
+    },
+    {
+      "native": 7,
+      "chromium": 57
+    }
+  ],
+  "pdfBytesLastRound": {
+    "chrome": 1297110,
+    "press": 1297110,
+    "auto": 1160489
+  },
+  "timesMs": {
+    "chrome": [
+      3437.057,
+      3431.491,
+      3481.746,
+      3462.861,
+      3427.715,
+      3420.63
+    ],
+    "press": [
+      3698.296,
+      3678.578,
+      3716.973,
+      3698.947,
+      3707.972,
+      3755.963
+    ],
+    "auto": [
+      3319.903,
+      3318.052,
+      3364.863,
+      3389.556,
+      3334.894,
+      3336.243
+    ]
+  },
+  "mediansMs": {
+    "chrome": 3434.274,
+    "press": 3703.4595,
+    "auto": 3335.5685
+  },
+  "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M5 Pro",
+  "node": "v25.9.0",
+  "blood": "blood 0.0.25 (store vintage #e480e909)",
+  "nativeBytes": 3178389,
+  "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+  "bloodpdfSha256": null,
+  "puppeteer": "26.3.0",
+  "chromium": "HeadlessChrome/160.0.8195.19",
+  "presspdfBuild": {
+    "compiler": "blood",
+    "flags": [
+      "build",
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "full"
+    ],
+    "profile": {
+      "documents": 9000,
+      "seed": 5819302
+    },
+    "binary": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5"
+  }
+}

@@ -1,0 +1,124 @@
+namespace presspdf
+
+fn has(n:Node,key:str) -> bool {
+    for item in n.attrs { if item.key==key { return true } }
+    false
+}
+
+fn selection(nodes:Vec<Node>,id:u64) -> str fails { Unsupported } {
+    if has(nodes[id],"multiple") { fail Unsupported {reason:"Use a browser for multiple selection"} }
+    let value=""
+    let assigned=false
+    for i in nodes[id].children {
+        let n=nodes[i]
+        if n.tag=="#" && n.text.trim().is_empty() { continue }
+        if n.tag!="option" || n.children.len()!=1 || nodes[n.children[0]].tag!="#" {
+            fail Unsupported {reason:"Expected plain option text"}
+        }
+        if !assigned || has(n,"selected") {
+            value=std.text.join(nodes[n.children[0]].text.split_whitespace()," ")
+            assigned=true
+        }
+    }
+    value
+}
+
+fn control(mut scene:Scene,mut line:LineBox,nodes:Vec<Node>,id:u64) fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    let input=attr(n,"type")
+    let check=n.tag=="input" && (input=="checkbox" || input=="radio")
+    let select=n.tag=="select"
+    let editable=n.tag=="input" && !check
+    let marker=n.tag=="summary"
+    if editable && !input.is_empty() && input!="text" && input!="email" && input!="search" && input!="tel" && input!="number" {
+        fail Unsupported {reason:"Unsupported form control"}
+    }
+    let value=if select { selection(nodes,id)? } else if editable { attr(n,"value") } else { "" }
+    let text_width=measure(value,s.face,scene.fonts)
+    let suggested=if check { 9.75 } else if select { text_width+18.0 } else if marker { s.face.size } else { 120.0 }
+    let w=if marker { suggested } else { resolve(s.width,line.width,suggested) }
+    if w<=0.0 || w>line.width || text_width>w { fail Unsupported {reason:"Form control needs more horizontal space"} }
+    let h=if marker { s.face.size } else { resolve(s.height,0.0,if check { 9.75 } else { 14.25 }) }
+    let gap=if line.space && line.used>0.0 { line.pending } else { 0.0 }
+    let left=if check { 3.0 } else { 0.0 }
+    let right=if check { 2.25 } else { 0.0 }
+    if line.used+w+left+right+gap>line.width {
+        flush(mut scene,mut line)
+        gap=0.0
+    }
+    let x=line.left+line.used+left+gap
+    scene.marks.push(Mark {kind:.Widget,id,x,y:line.y,w,h})
+    if !value.is_empty() {
+        scene.marks.push(Mark {kind:.Text,id,x:x+3.0,y:line.y,w:text_width,value})
+    }
+    line.height=larger(line.height,h+if check { 4.5 } else { 0.0 })
+    line.used+=w+left+right+gap
+    line.space=false
+}
+
+fn draw_control(mut out:str,a:Mark,nodes:Vec<Node>) fails { Unsupported } {
+    let n=nodes[a.id]
+    let tag=n.tag
+    let type=attr(n,"type")
+    let check=tag=="input" && (type=="checkbox" || type=="radio")
+    let checked=has(n,"checked")
+    let x=a.x
+    let w=a.w
+    let h=resolve(n.style.height,0.0,if check { 9.75 } else { 14.25 })
+    let y=a.y+(a.h-h)*0.5
+    let accent:u64=if has(n,"disabled") { 8421504 } else { 30463 }
+    out.push("q\n")
+    if tag=="summary" {
+        let pos=y+h*0.5
+        begin_ink(mut out,n.style.face.ink)
+        paint(mut out,n.style.face.ink)
+        if has(nodes[n.parent],"open") {
+            pair(mut out,x,pos-w*0.25," m ")
+            pair(mut out,x+w*0.65,pos-w*0.25," l ")
+            pair(mut out,x+w*0.325,pos+w*0.28," l f\n")
+        } else {
+            pair(mut out,x,pos-w*0.3," m ")
+            pair(mut out,x+w*0.5,pos," l ")
+            pair(mut out,x,pos+w*0.3," l f\n")
+        }
+        end_ink(mut out,n.style.face.ink)
+    } else if tag=="progress" || tag=="meter" {
+        let min=svg_number(n,"min",0.0)?
+        let max=svg_number(n,"max",1.0)?
+        let value=svg_number(n,"value",min)?
+        if max<=min { fail Unsupported {reason:"Invalid meter range"} }
+        let ratio=smaller(1.0,larger(0.0,(value-min)/(max-min)))
+        let size=smaller(5.25,h)
+        let top=y+(h-size)*0.5
+        paint(mut out,15132390)
+        outline(mut out,x,top,w,size,size*0.5)
+        out.push("f\n")
+        outline(mut out,x,top,w,size,size*0.5)
+        out.push("W n\n")
+        fill_rect(mut out,x,top,w*ratio,size,if tag=="meter" { 35840 } else { accent })
+    } else {
+        let radius=if type=="radio" { w/2.0 } else { 1.4 }
+        let filled=checked && type=="checkbox"
+        paint(mut out,if filled { accent } else if tag=="select" { 15790320 } else { 16777215 })
+        stroke(mut out,if checked { accent } else { 7763574 },0.75)
+        outline(mut out,x+0.375,y+0.375,w-0.75,h-0.75,radius)
+        out.push("B\n")
+        if type=="radio" && checked {
+            paint(mut out,accent)
+            outline(mut out,x+w*0.25,y+h*0.25,w*0.5,h*0.5,radius)
+            out.push("f\n")
+        } else if type=="checkbox" && checked {
+            stroke(mut out,16777215,1.4)
+            pair(mut out,x+w*0.19,y+h*0.52," m ")
+            pair(mut out,x+w*0.41,y+h*0.72," l ")
+            pair(mut out,x+w*0.81,y+h*0.26," l S\n")
+        } else if tag=="select" {
+            stroke(mut out,0,0.85)
+            pair(mut out,x+w-9.5,y+h*0.43," m ")
+            pair(mut out,x+w-6.5,y+h*0.62," l ")
+            pair(mut out,x+w-3.5,y+h*0.43," l S\n")
+        }
+    }
+    out.push("Q\n")
+}

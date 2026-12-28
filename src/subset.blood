@@ -1,0 +1,163 @@
+namespace presspdf
+
+struct OutlineStream {
+    data:Vec<u8>
+    uncompressed:u64
+    name:str
+}
+
+fn checksum(data:[u8]) -> u32 {
+    let sum:u32=0
+    for i in 0..data.len()/4 { sum=sum.wrapping_add(std.bytes.load_u32_be(data,i*4)) }
+    sum
+}
+
+fn glyph_offset(table:[u8],i:u64,long:bool) -> u64 {
+    if long { dword(table,i*4) } else { word(table,i*2)*2 }
+}
+
+// Include the accents and component outlines used by composite TrueType
+// glyphs. The worklist visits each index at most once, even for cycles.
+fn dependencies(body:[u8],mut keep:Vec<bool>,mut queue:Vec<u64>) fails { Unsupported } {
+    if body.is_empty() { return }
+    if body.len()<10 { fail Unsupported {reason:"Incomplete glyph outline"} }
+    if word(body,0)<32768 { return }
+    let pos:u64=10
+    while true {
+        if pos+4>body.len() { fail Unsupported {reason:"Truncated component glyph"} }
+        let flags=word(body,pos)
+        let part=word(body,pos+2)
+        if part>=keep.len() { fail Unsupported {reason:"Component glyph does not exist"} }
+        if !keep[part] {
+            keep[part]=true
+            queue.push(part)
+        }
+        pos+=if (flags&1)!=0 { 8 } else { 6 }
+        if (flags&8)!=0 { pos+=2 }
+        if (flags&64)!=0 { pos+=4 }
+        if (flags&128)!=0 { pos+=8 }
+        if pos>body.len() { fail Unsupported {reason:"Incomplete component transform"} }
+        if (flags&32)==0 { break }
+    }
+}
+
+fn outlines(tt:TrueType,codes:Vec<u32>,long:bool) -> (std.bytes.Bytes,std.bytes.Bytes) fails { Unsupported } {
+    let data=tt.data.view_of()
+    let (start,size)=table_pos(data,"glyf",1)?
+    let (indices,count)=table_pos(data,"loca",(tt.glyphs+1)*if long { 4 } else { 2 })?
+    let loc=data[indices..indices+count]
+    let keep=Vec.filled(tt.glyphs,false)
+    let queue:Vec<u64>=[]
+    for i in 0..tt.glyphs {
+        if i==0 || codes[i]!=0 {
+            keep[i]=true
+            queue.push(i)
+        }
+    }
+    let current:u64=0
+    while current<queue.len() {
+        let i=queue[current]
+        let pos=glyph_offset(loc,i,long)
+        let end=glyph_offset(loc,i+1,long)
+        if pos>end || end>size { fail Unsupported {reason:"Invalid glyph locations"} }
+        dependencies(data[start+pos..start+end],mut keep,mut queue)?
+        current+=1
+    }
+    // Keep the original glyph IDs for Identity-H. Empty unused glyphs
+    // have equal adjacent offsets, as the TrueType loca format permits.
+    let index=std.bytes.Bytes.with_capacity(count)
+    let body=std.bytes.Bytes.with_capacity(8192)
+    for i in 0..tt.glyphs+1 {
+        if long { index.push_u32_be(body.len().to_u32()) }
+        else { index.push_u16_be((body.len()/2).to_u16()) }
+        if i!=tt.glyphs && keep[i] {
+            let pos=glyph_offset(loc,i,long)
+            let end=glyph_offset(loc,i+1,long)
+            body.push_bytes(data[start+pos..start+end])
+        }
+    }
+    (move index,move body)
+}
+
+fn subset_name(name:str,sum:u32) -> str {
+    let id=sum.to_u64()
+    let prefix=""
+    for _ in 0..6 {
+        std.text.push_scalar(mut prefix,(65+id%26).to_u32())
+        id/=26
+    }
+    prefix.push("+")
+    prefix.push(name)
+    prefix
+}
+
+fn outline_stream(tt:TrueType,codes:Vec<u32>) -> OutlineStream fails { Unsupported } {
+    let data=tt.data.view_of()
+    let (os,_)=table_pos(data,"OS/2",10)?
+    if (word(data,os+8)&256)!=0 {
+        let full=std.compress.deflate.deflate_zlib_level(data,1)
+        return OutlineStream {name:tt.name.clone(),data:move full,uncompressed:data.len()}
+    }
+    let (head,_)=table_pos(data,"head",54)?
+    let format=word(data,head+50)
+    if format>1 { fail Unsupported {reason:"Invalid TrueType loca format"} }
+    let (indices,glyphs)=outlines(tt,codes,format==1)?
+    let keys=["OS/2","cmap","cvt ","fpgm","gasp","glyf","head","hhea","hmtx","loca","maxp","name","post","prep"]
+    let starts:Vec<u64>=[]
+    let lengths:Vec<u64>=[]
+    let count:u64=0
+    for key in keys {
+        let (p,n)=table_pos(data,key,1) ?? (0,0)
+        starts.push(p)
+        lengths.push(n)
+        if n!=0 { count+=1 }
+    }
+    let out=std.bytes.Bytes.with_capacity(32768)
+    let power:u64=1
+    let depth:u64=0
+    while power*2<=count {
+        power*=2
+        depth+=1
+    }
+    out.push_u32_be(65536)
+    out.push_u16_be(count.to_u16())
+    out.push_u16_be((power*16).to_u16())
+    out.push_u16_be(depth.to_u16())
+    out.push_u16_be(((count-power)*16).to_u16())
+    out.resize(12+16*count,0)
+    let row:u64=12
+    let headsum:u64=0
+    for i in 0..keys.len() {
+        if lengths[i]==0 { continue }
+        let key=keys[i]
+        let start=out.len()
+        let p=starts[i]
+        let n=lengths[i]
+        if key=="glyf" { out.push_bytes(glyphs.view_of()) }
+        else if key=="loca" { out.push_bytes(indices.view_of()) }
+        else if key=="post" && n>=32 {
+            // Format 3 omits the unused glyph name dictionary.
+            out.push_u32_be(196608)
+            out.push_bytes(data[p+4..p+32])
+        } else {
+            out.push_bytes(data[p..p+n])
+            if key=="head" {
+                headsum=start+8
+                out.put_u32_be(headsum,0)
+            }
+        }
+        let length=out.len()-start
+        while out.len()%4!=0 { out.push_byte(0) }
+        let sum=checksum(out.view_range(start,out.len()))
+        out.copy_from_str(row,key,0,4)
+        out.put_u32_be(row+4,sum)
+        out.put_u32_be(row+8,start.to_u32())
+        out.put_u32_be(row+12,length.to_u32())
+        row+=16
+    }
+    let sum=checksum(out.view_of())
+    out.put_u32_be(headsum,0xB1B0AFBAu32.wrapping_sub(sum))
+    let name=subset_name(tt.name,sum)
+    let compressed=std.compress.deflate.deflate_zlib_level(out.view_of(),1)
+    OutlineStream {data:move compressed,uncompressed:out.len(),name}
+}

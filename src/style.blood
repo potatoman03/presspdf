@@ -1,0 +1,660 @@
+namespace presspdf
+
+const CLEAR: u64 = 16777216
+
+@derive(Copy)
+struct Edges {
+    top: f64 = 0.0
+    right: f64 = 0.0
+    bottom: f64 = 0.0
+    left: f64 = 0.0
+}
+
+@derive(Copy)
+struct Dimension {
+    pt: f64 = 0.0
+    fraction: f64 = 0.0
+    set: bool = false
+}
+
+fn resolve(dim: Dimension, width: f64, fallback: f64) -> f64 {
+    if dim.set { dim.pt+dim.fraction*width } else { fallback }
+}
+
+@derive(Copy)
+struct Face {
+    family: u64 = 0
+    resource: u64 = 0
+    size: f64 = 12.0
+    leading: f64 = 1.2
+    normal:bool=true
+    spacing: f64 = 0.0
+    ink: u64 = 0
+    bold: bool = false
+    italic: bool = false
+    mono: bool = false
+    mono_kind:u8=0
+    kern:bool=true
+    lift:f64=0.0
+    serif: bool = true
+    underline: bool = false
+    strike: bool = false
+    nowrap: bool = false
+    align: u8 = 0
+    transform: u8 = 0
+    turkic: bool = false
+    pre:bool=false
+    break_words:bool=false
+    overline:bool=false
+    small_caps:bool=false
+}
+
+@derive(Copy)
+struct Line {
+    size: f64 = 0.0
+    color: u64 = 0
+    pattern:u8=0
+}
+
+@derive(Copy,Eq)
+enum Display { Block, Inline, Table, Flex, Grid, Hidden, Contents }
+
+struct Style {
+    face: Face = Face {}
+    compact:bool=false
+    ellipsis:bool=false
+    display: Display = .Block
+    width: Dimension = Dimension {}
+    max_width: Dimension = Dimension {}
+    min_width: Dimension = Dimension {}
+    max_height:f64=0.0
+    ratio:f64=0.0
+    height: Dimension = Dimension {}
+    min_height: f64 = 0.0
+    pad: Edges = Edges {}
+    margin: Edges = Edges {}
+    bg: u64 = CLEAR
+    back:str=""
+    sizing:u8=0
+    bg_x:f64=0.0
+    bg_y:f64=0.0
+    norepeat:bool=false
+    clip:bool=false
+    position:u8=0
+    offset_x:Dimension=Dimension {}
+    offset_y:Dimension=Dimension {}
+    from_right:bool=false
+    shadow:str=""
+    transform_ops:str=""
+    opacity:f64=1.0
+    radius: f64 = 0.0
+    corners:Edges=Edges {}
+    top: Line = Line {}
+    right: Line = Line {}
+    bottom: Line = Line {}
+    left: Line = Line {}
+    before: bool = false
+    after: bool = false
+    together: bool = false
+    border_box: bool = false
+    center: bool = false
+    gap: f64 = 0.0
+    gap_y: f64 = 0.0
+    columns:Vec<Track>=[]
+    count:u64=1
+    rule:Line=Line {}
+    float_side:u8=0
+    clear:bool=false
+    col_start:u64=0
+    row_start:u64=0
+    col_span:u64=1
+    row_span:u64=1
+    auto_row:f64=0.0
+    separate:bool=false
+    table_auto:bool=false
+    avoid_next:bool=false
+    flex_column: bool = false
+    weight: f64 = 0.0
+    basis:Dimension = Dimension {}
+    shrink:f64 = 1.0
+    reverse:bool = false
+    wrap:bool = false
+    self_align:u8=4
+    alignment_set:bool=false
+    valign: u8 = 0
+    justify: u8 = 0
+    view: u8 = 0
+}
+
+fn inset_x(s: Style) -> f64 { s.left.size + s.pad.left + s.right.size + s.pad.right }
+fn inset_y(s: Style) -> f64 { s.top.size + s.pad.top + s.bottom.size + s.pad.bottom }
+fn larger(a: f64,b: f64) -> f64 { if a>b { a } else { b } }
+fn smaller(a: f64,b: f64) -> f64 { if a<b { a } else { b } }
+
+fn number(v: str) -> f64 fails { Unsupported } {
+    let n = std.num.parse_f64(v) ?? 1000000.0
+    if !(n>=-100000.0 && n<=100000.0) { fail Unsupported {reason:"Expected a finite CSS number: $v"} }
+    n
+}
+
+fn length(v: str, em: f64) -> f64 fails { Unsupported } {
+    if v=="0" || v=="0.0" { return 0.0 }
+    if v.ends_with("rem") { return number(v[0..v.len()-3])? * 12.0 }
+    let scale = if v.ends_with("pt") { 1.0 } else if v.ends_with("px") { 0.75 }
+        else if v.ends_with("mm") { 72.0/25.4 } else if v.ends_with("cm") { 72.0/2.54 }
+        else if v.ends_with("in") { 72.0 } else if v.ends_with("em") { em }
+        else { fail Unsupported {reason:"Unsupported CSS length: $v"} }
+    number(v[0..v.len()-2])? * scale
+}
+
+fn dimension(v: str, em: f64) -> Dimension fails { Unsupported } {
+    if v=="auto" || v=="none" { return Dimension {} }
+    if v.starts_with("calc(") && v.ends_with(")") {
+        let parts=v[5..v.len()-1].split_whitespace()
+        if parts.is_empty() || parts.len()%2==0 || parts.len()>31 { fail Unsupported {reason:"Unsupported calc expression"} }
+        let out=Dimension {set:true}
+        let sign:f64=1.0
+        for i in 0..parts.len() {
+            let token=parts[i]
+            if i%2==1 {
+                if token!="+" && token!="-" { fail Unsupported {reason:"Expected + or - in calc"} }
+                sign=if token=="-" { -1.0 } else { 1.0 }
+            } else if token.ends_with("%") { out.fraction+=sign*number(token[0..token.len()-1])?/100.0 }
+            else { out.pt+=sign*length(token,em)? }
+        }
+        return out
+    }
+    if v.ends_with("%") { return Dimension {fraction:number(v[0..v.len()-1])?/100.0,set:true} }
+    Dimension {pt:length(v,em)?,set:true}
+}
+
+fn edges(v: str, em: f64) -> Edges fails { Unsupported } {
+    let parts = v.split_whitespace()
+    if parts.is_empty() || parts.len()>4 { fail Unsupported {reason:"Invalid CSS box spacing"} }
+    let a = length(parts[0],em)?
+    let b = if parts.len()>1 { if parts[1]=="auto" { 0.0 } else { length(parts[1],em)? } } else { a }
+    let c = if parts.len()>2 { length(parts[2],em)? } else { a }
+    let d = if parts.len()==4 { if parts[3]=="auto" { 0.0 } else { length(parts[3],em)? } } else { b }
+    Edges {top:a,right:b,bottom:c,left:d}
+}
+
+fn angle_degrees(v:str) -> f64 fails { Unsupported } {
+    if v.ends_with("deg") { return number(v[0..v.len()-3])? }
+    if v.ends_with("turn") { return number(v[0..v.len()-4])?*360.0 }
+    if v.ends_with("grad") { return number(v[0..v.len()-4])?*0.9 }
+    if v.ends_with("rad") { return number(v[0..v.len()-3])?*57.29577951308232 }
+    number(v)?
+}
+
+fn channel(n:f64) -> u64 { (smaller(1.0,larger(0.0,n))*255.0+0.5).to_u64() }
+
+fn hsl_component(h:f64,l:f64,a:f64) -> u64 {
+    let k=h-12.0*std.f64.floor(h/12.0)
+    channel(l-a*larger(-1.0,smaller(1.0,smaller(k-3.0,9.0-k))))
+}
+
+fn css_channels(v:str,srgb:bool) -> u64 fails { Unsupported } {
+    let args=v.replace(","," ").replace("/"," ").split_whitespace()
+    if args.len()<3 || args.len()>4 { fail Unsupported {reason:"Expected three color components and optional alpha"} }
+    let a=if args.len()==4 { channel(opacity(args[3])?) } else { 255u64 }
+    if a==0 { return CLEAR }
+    let high=if a==255 { 0u64 } else { (a+1)<<24 }
+    if srgb {
+        return high|(channel(opacity(args[0])?)<<16)|(channel(opacity(args[1])?)<<8)|channel(opacity(args[2])?)
+    }
+    let h=angle_degrees(args[0])?/30.0
+    let sat=if args[1].ends_with("%") { opacity(args[1])? } else { number(args[1])?/100.0 }
+    let l=if args[2].ends_with("%") { opacity(args[2])? } else { smaller(1.0,larger(0.0,number(args[2])?/100.0)) }
+    let amplitude=larger(0.0,smaller(1.0,sat))*smaller(l,1.0-l)
+    high|(hsl_component(h,l,amplitude)<<16)|(hsl_component(h+8.0,l,amplitude)<<8)|hsl_component(h+4.0,l,amplitude)
+}
+
+fn color(v: str) -> u64 fails { Unsupported } {
+    if v=="transparent" || v=="none" { return CLEAR }
+    if v.ends_with(")") {
+        if v.starts_with("color(srgb ") { return css_channels(v[11..v.len()-1],true)? }
+        if v.starts_with("hsl(") { return css_channels(v[4..v.len()-1],false)? }
+        if v.starts_with("hsla(") { return css_channels(v[5..v.len()-1],false)? }
+    }
+    let .Some(c) = svg.parse_color(v,svg.Span {start:0,end:v.len()}) else {
+        fail Unsupported {reason:"Unsupported color: $v"}
+    }
+    if c.a==0 { return CLEAR }
+    // Values up to 0xffffff are opaque. Reserve CLEAR for fully transparent
+    // paint. Partial alpha uses the next byte with a one-unit bias.
+    let high=if c.a==255 { 0u64 } else { (c.a.to_u64()+1)<<24 }
+    high | (c.r.to_u64()<<16) | (c.g.to_u64()<<8) | c.b.to_u64()
+}
+
+fn border(v: str, em: f64, ink: u64) -> Line fails { Unsupported } {
+    if v=="none" || v=="0" { return Line {} }
+    let a = v.split_whitespace()
+    if a.len()<2 { fail Unsupported {reason:"Invalid border"} }
+    let pattern=match a[1] {
+        "solid"=>0u8,"dashed"=>1u8,"dotted"=>2u8,"double"=>3u8,
+        "none"|"hidden"=>return Line {},
+        _=>fail Unsupported {reason:"Unsupported border style"},
+    }
+    let rgb = if a.len()==3 { color(a[2])? } else if a.len()>3 { color(std.text.join(a.slice(2,a.len())," "))? } else { ink }
+    let n=length(a[0],em)?
+    if n<0.0 { fail Unsupported {reason:"Negative border width"} }
+    // CSS line widths snap down to device pixels with a one-pixel minimum.
+    let used=if n==0.0 { 0.0 } else { larger(1.0,(n/0.75).to_u64().to_f64())*0.75 }
+    Line {size:used,color:rgb,pattern}
+}
+
+fn family(mut f: Face,v: str,fonts:Fonts) fails { Unsupported } {
+    let first = std.text.ascii_lower_str(v.split(",")[0].trim()).trim_matches("\"'")
+    f.family=0
+    f.mono=false
+    f.mono_kind=0
+    f.serif=false
+    for src in fonts.sources {
+        if src.family==first {
+            f.family=src.id
+            return
+        }
+    }
+    if first=="ibm plex sans" { f.family=1 }
+    else if first=="ibm plex mono" { f.family=2 }
+    else if first=="courier" || first=="courier new" || first=="monospace" {
+        f.mono=true
+        f.mono_kind=if first=="courier" { 1u8 } else if first=="courier new" { 2u8 } else { 0u8 }
+    }
+    else if first=="times" || first=="times new roman" || first=="serif" { f.serif=true }
+    else if first=="arial" || first=="helvetica" || first=="sans-serif" { f.mono=false }
+    else { fail Unsupported {reason:"Use the browser for font family $v"} }
+}
+
+fn font_size(v: str, em: f64) -> f64 fails { Unsupported } {
+    let size = resolve(dimension(v,em)?,em,0.0)
+    if size<0.01 || size>5000.0 { fail Unsupported {reason:"Invalid font size"} }
+    size
+}
+
+fn leading(v: str,size: f64) -> f64 fails { Unsupported } {
+    if v=="normal" { return 1.2 }
+    let num = std.num.parse_f64(v) ?? -1.0
+    if num>0.0 && num<=100.0 { return num }
+    font_size(v,size)?/size
+}
+
+fn shorthand(mut f: Face,v: str,fonts:Fonts) fails { Unsupported } {
+    let words = v.split_whitespace()
+    let i: u64 = 0
+    f.bold = false
+    f.italic = false
+    while i<words.len() {
+        if words[i]=="bold" || words[i]=="700" { f.bold=true }
+        else if words[i]=="italic" { f.italic=true }
+        else if words[i]!="normal" && words[i]!="400" { break }
+        i+=1
+    }
+    if i+1>=words.len() { fail Unsupported {reason:"Incomplete font shorthand"} }
+    let sizes = words[i].split("/")
+    f.size = font_size(sizes[0],f.size)?
+    f.normal=sizes.len()==1 || sizes.len()==2 && sizes[1]=="normal"
+    f.leading = if sizes.len()==2 { leading(sizes[1],f.size)? } else { 1.2 }
+    family(mut f,std.text.join(words.slice(i+1,words.len())," "),fonts)?
+}
+
+fn property(mut s: Style,key: str,v: str,fonts:Fonts) fails { Unsupported } {
+    let em = s.face.size
+    match key {
+        "font" => shorthand(mut s.face,v,fonts)?,
+        "font-size" => s.face.size = font_size(v,em)?,
+        "font-family" => family(mut s.face,v,fonts)?,
+        "font-weight" => {
+            if v=="bold" || v=="bolder" || v=="600" || v=="700" || v=="800" || v=="900" { s.face.bold=true }
+            else if v=="normal" || v=="400" || v=="500" { s.face.bold=false }
+            else { fail Unsupported {reason:"Unsupported font weight"} }
+        },
+        "font-variant"|"font-variant-caps" => {
+            if v!="normal" && v!="small-caps" { fail Unsupported {reason:"Unsupported font variant"} }
+            s.face.small_caps=v=="small-caps"
+        },
+        "text-overflow" => {
+            if v!="clip" && v!="ellipsis" { fail Unsupported {reason:"Unsupported text-overflow"} }
+            s.ellipsis=v=="ellipsis"
+        },
+        "font-style" => s.face.italic = v=="italic" || v=="oblique",
+        "font-kerning" => {
+            if v!="none" && v!="normal" && v!="auto" { fail Unsupported {reason:"Invalid font-kerning"} }
+            s.face.kern=v!="none"
+        },
+        "letter-spacing" => s.face.spacing = if v=="normal" { 0.0 } else { length(v,em)? },
+        "line-height" => {
+            s.face.normal=v=="normal"
+            s.face.leading=leading(v,em)?
+        },
+        "color" => {
+            s.face.ink = color(v)?
+            if s.face.ink==CLEAR { fail Unsupported {reason:"Transparent text"} }
+        },
+        "text-align" => {
+            s.face.align = match v {
+                "left"|"start" => 0u8,
+                "center" => 1u8,
+                "right"|"end" => 2u8,
+                "justify" => 3u8,
+                _ => fail Unsupported {reason:"Unsupported text alignment: $v"},
+            }
+        },
+        "text-transform" => s.face.transform = if v=="uppercase" { 1 } else if v=="lowercase" { 2 } else { 0 },
+        "text-decoration"|"text-decoration-line" => {
+            s.face.underline = v.contains("underline")
+            s.face.strike = v.contains("line-through")
+            s.face.overline = v.contains("overline")
+        },
+        "white-space" => {
+            if v!="normal" && v!="nowrap" && v!="pre" && v!="pre-wrap" { fail Unsupported {reason:"Unsupported white-space mode"} }
+            s.face.nowrap = v=="nowrap" || v=="pre"
+            s.face.pre=v=="pre" || v=="pre-wrap"
+        },
+        "overflow-wrap"|"word-wrap" => {
+            if v!="normal" && v!="anywhere" && v!="break-word" { fail Unsupported {reason:"Unsupported overflow wrapping"} }
+            s.face.break_words=v!="normal"
+        },
+        "background"|"background-color"|"background-image" => background(mut s,key,v)?,
+        "background-size" => bg_size(mut s,v)?,
+        "background-position" => bg_position(mut s,v)?,
+        "background-repeat" => {
+            if v!="no-repeat" && v!="repeat" { fail Unsupported {reason:"Unsupported pattern repetition"} }
+            s.norepeat=v=="no-repeat"
+        },
+        "box-shadow" => s.shadow=if v=="none" { "" } else { v.clone() },
+        "transform" => s.transform_ops=if v=="none" { "" } else { v.clone() },
+        "opacity" => s.opacity=opacity(v)?,
+        "position" => {
+            s.position=match v {
+                "relative"=>1u8,"absolute"=>2u8,"static"=>0u8,
+                _=>fail Unsupported {reason:"Use a browser for fixed or sticky positioning"},
+            }
+        },
+        "top" => s.offset_y=dimension(v,em)?,
+        "right"|"left" => {
+            if s.offset_x.set && s.from_right!=(key=="right") { fail Unsupported {reason:"Both left and right offsets"} }
+            s.offset_x=dimension(v,em)?
+            s.from_right=key=="right"
+        },
+        "overflow" => {
+            if v!="hidden" && v!="clip" && v!="visible" { fail Unsupported {reason:"Unsupported overflow"} }
+            s.clip=v!="visible"
+        },
+        "box-sizing" => s.border_box = v=="border-box",
+        "display" => {
+            s.compact=v=="inline-block"
+            s.display = match v {
+                "block"|"inline-block" => Display.Block,
+                "inline" => Display.Inline,
+                "table" => Display.Table,
+                "flex" => Display.Flex,
+                "grid" => Display.Grid,
+                "contents" => Display.Contents,
+                "none" => Display.Hidden,
+                _ => fail Unsupported {reason:"Unsupported display setting: $v"},
+            }
+        },
+        "width" => s.width = dimension(v,em)?,
+        "max-width" => s.max_width = dimension(v,em)?,
+        "height" => s.height = dimension(v,em)?,
+        "min-width" => s.min_width=dimension(v,em)?,
+        "max-height" => {
+            s.max_height=if v=="none" { 0.0 } else { length(v,em)? }
+            if s.max_height<=0.0 && v!="none" { fail Unsupported {reason:"Expected a positive max-height"} }
+        },
+        "aspect-ratio" => {
+            if v=="auto" { s.ratio=0.0 }
+            else {
+                let values=v.split("/")
+                if values.len()>2 { fail Unsupported {reason:"Invalid aspect ratio"} }
+                let denominator=if values.len()==2 { number(values[1].trim())? } else { 1.0 }
+                if denominator<=0.0 { fail Unsupported {reason:"Invalid aspect ratio denominator"} }
+                s.ratio=number(values[0].trim())?/denominator
+                if s.ratio<=0.0 || s.ratio>10000.0 { fail Unsupported {reason:"Invalid aspect ratio"} }
+            }
+        },
+        "min-height" => s.min_height = if v=="auto" { 0.0 } else { length(v,em)? },
+        "padding" => s.pad = edges(v,em)?,
+        "padding-top" => s.pad.top = length(v,em)?,
+        "padding-left" => s.pad.left = length(v,em)?,
+        "padding-right" => s.pad.right = length(v,em)?,
+        "padding-bottom" => s.pad.bottom = length(v,em)?,
+        "margin" => {
+            s.center = v.contains("auto")
+            s.margin = if v=="auto" { Edges {} } else { edges(v,em)? }
+        },
+        "margin-top" => s.margin.top = length(v,em)?,
+        "margin-left" => s.margin.left = length(v,em)?,
+        "margin-right" => s.margin.right = length(v,em)?,
+        "margin-bottom" => s.margin.bottom = length(v,em)?,
+        "border" => {
+            let a = border(v,em,s.face.ink)?
+            s.top=a
+            s.bottom=a
+            s.left=a
+            s.right=a
+        },
+        "border-color" => {
+            let rgb=color(v)?
+            s.top.color=rgb
+            s.right.color=rgb
+            s.bottom.color=rgb
+            s.left.color=rgb
+        },
+        "border-top" => s.top=border(v,em,s.face.ink)?,
+        "border-bottom" => s.bottom=border(v,em,s.face.ink)?,
+        "border-left" => s.left=border(v,em,s.face.ink)?,
+        "border-right" => s.right=border(v,em,s.face.ink)?,
+        "border-radius" => {
+            s.corners=Edges {}
+            if v=="50%" { s.radius=100000.0 }
+            else if v.contains(" ") {
+                s.corners=edges(v,em)?
+                s.radius=-1.0
+            } else { s.radius=length(v,em)? }
+        },
+        "gap" => {
+            let parts = v.split_whitespace()
+            if parts.is_empty() || parts.len()>2 { fail Unsupported {reason:"Invalid gap"} }
+            s.gap_y=length(parts[0],em)?
+            s.gap=length(parts[parts.len()-1],em)?
+        },
+        "column-count"|"columns" => {
+            s.count=std.num.parse_u64(v) ?? 0
+            if s.count==0 || s.count>16 { fail Unsupported {reason:"Invalid column count"} }
+        },
+        "column-rule" => s.rule=border(v,em,s.face.ink)?,
+        "float" => {
+            s.float_side=match v { "left"=>1u8,"right"=>2u8,"none"=>0u8,_=>fail Unsupported {reason:"Unsupported float"} }
+            if s.float_side!=0 && s.display==.Inline { s.display=.Block }
+        },
+        "clear" => s.clear=v!="none",
+        "column-gap" => s.gap=length(v,em)?,
+        "row-gap" => s.gap_y=length(v,em)?,
+        "grid-template-columns" => s.columns=grid_columns(v,em)?,
+        "grid-auto-rows" => s.auto_row=length(v,em)?,
+        "grid-column" => {
+            let (start,span)=grid_position(v)?
+            s.col_start=start
+            s.col_span=span
+        },
+        "grid-row" => {
+            let (start,span)=grid_position(v)?
+            s.row_start=start
+            s.row_span=span
+        },
+        "flex-direction" => {
+            if v!="column" && v!="row" && v!="row-reverse" { fail Unsupported {reason:"Unsupported flex direction"} }
+            s.flex_column=v=="column"
+            s.reverse=v=="row-reverse"
+        },
+        "flex-wrap" => {
+            if v!="wrap" && v!="nowrap" { fail Unsupported {reason:"Unsupported flex wrapping"} }
+            s.wrap=v=="wrap"
+        },
+        "flex-basis" => s.basis=dimension(v,em)?,
+        "flex-shrink" => s.shrink=number(v)?,
+        "align-self" => {
+            s.self_align=match v {
+                "start"|"flex-start"|"top"|"baseline" => 0u8,
+                "middle"|"center" => 1u8,
+                "end"|"bottom"|"flex-end" => 2u8,
+                "stretch" => 3u8,
+                "auto" => 4u8,
+                _ => fail Unsupported {reason:"Unsupported self-alignment"},
+            }
+        },
+        "flex"|"flex-grow" => {
+            let parts=v.split_whitespace()
+            if v=="auto" || v=="none" {
+                s.weight=if v=="auto" { 1.0 } else { 0.0 }
+                s.shrink=s.weight
+                s.basis=Dimension {}
+            } else {
+                s.weight=number(parts[0])?
+                if key=="flex" {
+                    s.shrink=if parts.len()>=2 { number(parts[1])? } else { 1.0 }
+                    s.basis=if parts.len()==3 { dimension(parts[2],em)? } else { Dimension {set:true} }
+                }
+                if s.weight<0.0 || parts.len()>3 || s.shrink<0.0 { fail Unsupported {reason:"Unsupported flex sizing"} }
+            }
+        },
+        "align-items"|"vertical-align" => {
+            s.alignment_set=v!="baseline" || key=="align-items"
+            s.valign = match v {
+                "start"|"flex-start"|"top"|"baseline" => 0u8,
+                "middle"|"center" => 1u8,
+                "end"|"bottom"|"flex-end" => 2u8,
+                "stretch" => 3u8,
+                _ => fail Unsupported {reason:"Unsupported vertical alignment"},
+            }
+        },
+        "justify-content" => {
+            s.justify = match v {
+                "start"|"flex-start" => 0u8,
+                "center" => 1u8,
+                "end"|"flex-end" => 2u8,
+                "space-between" => 3u8,
+                "space-around" => 4u8,
+                "space-evenly" => 5u8,
+                _ => fail Unsupported {reason:"Unsupported justification"},
+            }
+        },
+        "object-fit" => {
+            s.view = match v {
+                "fill" => 0u8, "contain" => 1u8, "cover" => 2u8,
+                _ => fail Unsupported {reason:"Unsupported image sizing"},
+            }
+        },
+        "break-before"|"page-break-before" => {
+            s.before=match v {
+                "always"|"page" => true,
+                "auto" => false,
+                _ => fail Unsupported {reason:"Unsupported break-before"},
+            }
+        },
+        "break-after"|"page-break-after" => {
+            s.after=v=="always" || v=="page"
+            s.avoid_next=v=="avoid" || v=="avoid-page"
+            if !s.after && !s.avoid_next && v!="auto" { fail Unsupported {reason:"Unsupported break-after"} }
+        },
+        "break-inside"|"page-break-inside" => {
+            s.together=v=="avoid" || v=="avoid-page"
+            if !s.together && v!="auto" { fail Unsupported {reason:"Unsupported break-inside"} }
+        },
+        "table-layout" => {
+            if v!="fixed" && v!="auto" { fail Unsupported {reason:"Invalid table layout"} }
+            s.table_auto=v=="auto"
+        },
+        "border-collapse" => {
+            if v!="collapse" && v!="separate" { fail Unsupported {reason:"Invalid border collapse value"} }
+            s.separate=v=="separate"
+        },
+        "border-spacing" => {
+            let a=v.split_whitespace()
+            if a.is_empty() || a.len()>2 { fail Unsupported {reason:"Invalid border spacing"} }
+            s.gap=length(a[0],em)?
+            s.gap_y=length(a[a.len()-1],em)?
+        },
+        "-webkit-print-color-adjust"|"print-color-adjust" => {},
+        _ => fail Unsupported {reason:"Unsupported CSS property: $key"},
+    }
+}
+
+struct Declaration { key: str, value: str, priority:bool=false, dynamic:bool=false }
+
+fn declarations(css: str) -> Vec<Declaration> fails { Unsupported } {
+    let decls: Vec<Declaration> = []
+    let pos:u64=0
+    while pos<css.len() {
+        let begin=pos
+        let quote:u8=0
+        let level:u64=0
+        while pos<css.len() {
+            let c=css.byte(pos)
+            if quote!=0 {
+                if c==quote { quote=0 }
+                else if c==92 && pos+1<css.len() { pos+=1 }
+            } else if c==39 || c==34 { quote=c }
+            else if c==40 { level+=1 }
+            else if c==41 && level>0 { level-=1 }
+            else if c==59 && level==0 { break }
+            pos+=1
+        }
+        if quote!=0 || level!=0 { fail Unsupported {reason:"Unclosed CSS value"} }
+        let v=css[begin..pos].trim()
+        pos+=1
+        if v.is_empty() { continue }
+        let i = v.find(":") ?? v.len()
+        if i==v.len() || i==0 { fail Unsupported {reason:"Malformed CSS declaration"} }
+        let key=if v.starts_with("--") { v[0..i].trim().clone() } else { std.text.ascii_lower_str(v[0..i].trim().clone()) }
+        let value = v[i+1..v.len()].trim().clone()
+        let priority=value.ends_with("!important")
+        if priority { value=value[0..value.len()-10].trim().clone() }
+        if value.is_empty() { fail Unsupported {reason:"Empty CSS declaration"} }
+        let dynamic=value.contains("var(")
+        decls.push(Declaration {key,value,priority,dynamic})
+    }
+    decls
+}
+
+fn apply(mut s:Style,decls:Vec<Declaration>,tree:Tree,id:u64,priority:bool) -> bool fails { Unsupported } {
+    let important=false
+    for d in decls {
+        if d.priority { important=true }
+        if d.priority!=priority || d.key.starts_with("--") { continue }
+        if d.value.ends_with("vh") || d.value.ends_with("vw") {
+            let viewport=if d.value.ends_with("vh") { tree.viewport_h } else { tree.viewport }
+            let px=number(d.value[0..d.value.len()-2])?*viewport/100.0
+            property(mut s,d.key,"${px}pt",tree.fonts)?
+        } else if d.value=="inherit" {
+            let parent=tree.nodes[tree.nodes[id].parent].style.face
+            match d.key {
+                "color" => s.face.ink=parent.ink,
+                "font" => s.face=parent,
+                "font-size" => s.face.size=parent.size,
+                "line-height" => {
+                    s.face.normal=parent.normal
+                    s.face.leading=parent.leading
+                },
+                "font-variant"|"font-variant-caps" => s.face.small_caps=parent.small_caps,
+                "font-style" => s.face.italic=parent.italic,
+                "font-weight" => s.face.bold=parent.bold,
+                "font-kerning" => s.face.kern=parent.kern,
+                "font-family" => {
+                    s.face.family=parent.family
+                    s.face.mono=parent.mono
+                    s.face.mono_kind=parent.mono_kind
+                    s.face.serif=parent.serif
+                },
+                "text-align" => s.face.align=parent.align,
+                _ => fail Unsupported {reason:"Unsupported inherited property"},
+            }
+        } else if d.dynamic {
+            let budget:u64=262144
+            property(mut s,d.key,substitute(tree.nodes,id,d.value,0,mut budget)?,tree.fonts)?
+        } else { property(mut s,d.key,d.value,tree.fonts)? }
+    }
+    important
+}

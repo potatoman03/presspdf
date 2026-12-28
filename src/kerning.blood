@@ -1,0 +1,204 @@
+namespace presspdf
+
+// OpenType GPOS, horizontal PairPos. Index the left side once per face.
+// Explicit pairs stay sorted on disk. Class rows share the font's matrix.
+// Coverage and class definitions follow OpenType, Common Table Formats.
+struct Kern {
+    heads:Vec<u64>=[]
+    rows:Vec<KernRow>=[]
+}
+
+@derive(Copy)
+struct KernRow {
+    previous:u64
+    lookup:u64
+    right:u64
+    start:u64
+    count:u64
+}
+
+fn kern_span(b:[u8],p:u64,size:u64) fails { Unsupported } {
+    if p+size>b.len() { fail Unsupported {reason:"Truncated OpenType positioning data"} }
+}
+
+fn check_classes(b:[u8],p:u64) fails { Unsupported } {
+    kern_span(b,p,4)?
+    let f=word(b,p)
+    if f==1 {
+        kern_span(b,p,6)?
+        kern_span(b,p+6,word(b,p+4)*2)?
+    } else if f==2 {
+        kern_span(b,p+4,word(b,p+2)*6)?
+    } else { fail Unsupported {reason:"Unknown kerning class definition"} }
+}
+
+fn kern_class(b:[u8],p:u64,g:u64) -> u64 {
+    if word(b,p)==1 {
+        let first=word(b,p+2)
+        if g<first || g>=first+word(b,p+4) { return 0 }
+        return word(b,p+6+2*(g-first))
+    }
+    let low:u64=0
+    let high=word(b,p+2)
+    while low<high {
+        let mid=(low+high)/2
+        let at=p+4+mid*6
+        if g<word(b,at) { high=mid }
+        else if g>word(b,at+2) { low=mid+1 }
+        else { return word(b,at+4) }
+    }
+    0
+}
+
+fn pair_rows(mut kern:Kern,b:[u8],p:u64,lookup:u64) fails { Unsupported } {
+    kern_span(b,p,10)?
+    let fmt=word(b,p)
+    if (fmt!=1 && fmt!=2) || word(b,p+4)!=4 || word(b,p+6)!=0 {
+        fail Unsupported {reason:"Kerning requires more than horizontal pair advances"}
+    }
+    let coverage=p+word(b,p+2)
+    kern_span(b,coverage,4)?
+    let kind=word(b,coverage)
+    if kind!=1 && kind!=2 { fail Unsupported {reason:"Invalid pair coverage"} }
+    let size=if kind==1 { 2u64 } else { 6u64 }
+    let n=word(b,coverage+2)
+    kern_span(b,coverage+4,n*size)?
+    let left:u64=0
+    let right:u64=0
+    let rows=word(b,p+8)
+    let cols:u64=0
+    if fmt==1 { kern_span(b,p+10,rows*2)? }
+    else {
+        kern_span(b,p,16)?
+        left=p+word(b,p+8)
+        right=p+word(b,p+10)
+        check_classes(b,left)?
+        check_classes(b,right)?
+        rows=word(b,p+12)
+        cols=word(b,p+14)
+        kern_span(b,p+16,rows*cols*2)?
+    }
+    let index:u64=0
+    let next:u64=0
+    for i in 0..n {
+        let item=coverage+4+i*size
+        let start=word(b,item)
+        let end=if kind==1 { start+1 } else { 1+word(b,item+2) }
+        if start<next || end<=start || end>kern.heads.len() || kind==2 && word(b,item+4)!=index ||
+            kern.rows.len()+end-start>65536 {
+            fail Unsupported {reason:"Invalid or oversized pair coverage"}
+        }
+        next=end
+        for g in start..end {
+            let offset:u64=0
+            let count=cols
+            if fmt==1 {
+                if index>=rows { fail Unsupported {reason:"Kerning coverage exceeds pair count"} }
+                let base=p+word(b,p+10+2*index)
+                kern_span(b,base,2)?
+                offset=base+2
+                count=word(b,base)
+                kern_span(b,offset,count*4)?
+            } else {
+                let row=kern_class(b,left,g)
+                if row>=rows { fail Unsupported {reason:"Invalid kerning class"} }
+                offset=p+16+2*row*cols
+            }
+            kern.rows.push(KernRow {previous:kern.heads[g],lookup,right,start:offset,count})
+            kern.heads[g]=kern.rows.len()
+            index+=1
+        }
+    }
+}
+
+fn kern_data(b:[u8],glyphs:u64) -> Kern fails { Unsupported } {
+    let (pos,size)=table_pos(b,"GPOS",10,true)?
+    let kern=Kern {}
+    if size==0 { return kern }
+    let raw=b[0..pos+size]
+    let features=pos+word(raw,pos+6)
+    let lookups=pos+word(raw,pos+8)
+    kern_span(raw,features,2)?
+    kern_span(raw,lookups,2)?
+    let n=word(raw,features)
+    let m=word(raw,lookups)
+    kern_span(raw,features+2,n*6)?
+    kern_span(raw,lookups+2,m*2)?
+    if n>4096 || m>4096 { fail Unsupported {reason:"Too many OpenType features"} }
+    let used=Vec.filled(m,false)
+    let total:u64=0
+    for i in 0..n {
+        let p=features+2+i*6
+        if !std.bytes.eq(raw[p..p+4],"kern") { continue }
+        let base=features+word(raw,p+4)
+        kern_span(raw,base,4)?
+        let count=word(raw,base+2)
+        total+=count
+        if total>8192 { fail Unsupported {reason:"Excessive kerning feature list"} }
+        kern_span(raw,base+4,count*2)?
+        for j in 0..count {
+            let id=word(raw,base+4+j*2)
+            if id>=m { fail Unsupported {reason:"Invalid kerning lookup"} }
+            used[id]=true
+        }
+    }
+    let tables:u64=0
+    for i in 0..m {
+        if !used[i] { continue }
+        let p=lookups+word(raw,lookups+2+i*2)
+        kern_span(raw,p,6)?
+        let kind=word(raw,p)
+        let count=word(raw,p+4)
+        tables+=count
+        if tables>128 { fail Unsupported {reason:"Too many kerning tables"} }
+        kern_span(raw,p+6,count*2)?
+        // Prepending in reverse preserves the first-match rule per lookup.
+        for j in 0..count {
+            let base=p+word(raw,p+6+(count-1-j)*2)
+            if kind==9 {
+                kern_span(raw,base,8)?
+                if word(raw,base)!=1 || word(raw,base+2)!=2 { fail Unsupported {reason:"Unsupported positioning extension"} }
+                base+=dword(raw,base+4)
+            } else if kind!=2 { fail Unsupported {reason:"Contextual kerning requires a browser"} }
+            if kern.heads.is_empty() { kern.heads=Vec.filled(glyphs,0u64) }
+            pair_rows(mut kern,raw,base,i+1)?
+        }
+    }
+    kern
+}
+
+fn pair_shift(tt:TrueType,first:u64,second:u64) -> f64 {
+    if first>=tt.kern.heads.len() || first==0 { return 0.0 }
+    let offset=tt.kern.heads[first]
+    let applied:u64=0
+    let shift=0.0
+    let b=tt.data.view_of()
+    while offset>0 {
+        let row=tt.kern.rows[offset-1]
+        offset=row.previous
+        if row.lookup==applied { continue }
+        if row.right!=0 {
+            let col=kern_class(b,row.right,second)
+            if col<row.count {
+                shift+=signed_unit(b,row.start+2*col)
+                applied=row.lookup
+            }
+        } else {
+            let low:u64=0
+            let high=row.count
+            while low<high {
+                let mid=(low+high)/2
+                let p=row.start+4*mid
+                let g=word(b,p)
+                if g<second { low=mid+1 }
+                else if g>second { high=mid }
+                else {
+                    shift+=signed_unit(b,p+2)
+                    applied=row.lookup
+                    break
+                }
+            }
+        }
+    }
+    shift
+}

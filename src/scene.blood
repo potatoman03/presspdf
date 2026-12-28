@@ -1,0 +1,377 @@
+namespace presspdf
+
+@derive(Copy,Eq)
+enum Kind { Box, Text, Picture, Vector, Restore, Bullet, Widget, Divider }
+
+struct Mark {
+    page:u64=0
+    kind: Kind
+    id: u64
+    x: f64
+    y: f64
+    w: f64
+    h: f64 = 0.0
+    image: u64 = 0
+    link: u64 = 0
+    value:str=""
+    separated:bool=false
+    baseline:f64=0.0
+}
+
+@derive(Copy)
+struct Interval { start: f64, end: f64 }
+
+@derive(Copy)
+struct Repeat {
+    first:u64
+    last:u64
+    y:f64
+    body:f64
+    end:f64
+}
+
+struct Scene {
+    bands:Vec<Band>=[]
+    floats:bool=false
+    destinations:Map<str,str>=Map.new()
+    labels:Vec<Label>=[]
+    art:Vec<Artwork>=[]
+    icons:Map<str,u64>=Map.new()
+    shape:u64=0
+    states:str=""
+    shades:str=""
+    forms:Vec<Layer>=[]
+    shadows:Map<u64,str>=Map.new()
+    headers:Vec<Repeat>=[]
+    footers:Vec<Repeat>=[]
+    fonts: Fonts = Fonts {}
+    marks: Vec<Mark> = []
+    images: Vec<Raster> = []
+    sources: Map<str,u64> = Map.new()
+    pixels: u64 = 0
+    keep: Vec<Interval> = []
+    breaks: Vec<f64> = []
+}
+
+fn protect(mut scene:Scene,start:f64,h:f64) {
+    if h>0.0 { scene.keep.push(Interval {start,end:start+h}) }
+}
+
+fn group_box(s:Style) -> bool {
+    s.clip || s.position!=0 || s.float_side!=0 || !s.transform_ops.is_empty() || s.opacity!=1.0
+}
+
+fn decoration(s:Style) -> bool {
+    s.bg!=CLEAR || !s.back.is_empty() || !s.shadow.is_empty() || group_box(s) || s.top.size+s.left.size+s.right.size+s.bottom.size>0.0
+}
+
+fn media_mark(mut scene:Scene,nodes:Vec<Node>,id:u64,available:f64) -> Mark fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    let src=if n.tag=="img" { attr(n,"src") } else { "" }
+    let kind=if n.tag=="img" && !src.starts_with("data:image/svg+xml") { Kind.Picture } else { Kind.Vector }
+    if s.height.fraction!=0.0 { fail Unsupported {reason:"Percentage heights need a browser"} }
+    let idx:u64=0
+    let w=0.0
+    let h=0.0
+    if kind==.Picture {
+        idx=push_image(mut scene,src)?
+        w=natural_width(scene.images[idx])*0.75
+        h=natural_height(scene.images[idx])*0.75
+    } else {
+        idx=if n.tag=="img" { external_svg(mut scene,src)? } else { illustration(mut scene,nodes,id,false)? }
+        w=scene.art[idx].w
+        h=scene.art[idx].h
+    }
+    if w<=0.0 || h<=0.0 { fail Unsupported {reason:"Empty image"} }
+    let ratio=if s.ratio>0.0 { s.ratio } else { w/h }
+    let frame=available+inset_x(s)
+    let extra=if s.border_box { inset_x(s) } else { 0.0 }
+    let requested=if s.width.set { resolve(s.width,frame,w)-extra } else { w }
+    let tall=s.height.pt-if s.border_box { inset_y(s) } else { 0.0 }
+    w=if !s.width.set && s.height.set { tall*ratio } else { requested }
+    if s.max_width.set { w=smaller(w,resolve(s.max_width,frame,w)-extra) }
+    if s.min_width.set { w=larger(w,resolve(s.min_width,frame,w)-extra) }
+    h=if s.height.set { tall } else { w/ratio }
+    if s.max_height>0.0 {
+        let cap=s.max_height-if s.border_box { inset_y(s) } else { 0.0 }
+        if h>cap {
+            h=cap
+            if !s.width.set { w=h*ratio }
+        }
+    }
+    if w<=0.0 || h<=0.0 || w>available+0.01 { fail Unsupported {reason:"Image does not fit the column"} }
+    Mark {kind,id,x:0.0,y:0.0,w:w+inset_x(s),h:h+inset_y(s),image:idx,link:n.anchor}
+}
+
+fn picture(mut scene:Scene,nodes:Vec<Node>,id:u64,x:f64,y:f64,available:f64) -> f64 fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    let mark=media_mark(mut scene,nodes,id,available)?
+    let align=if s.compact { nodes[n.parent].style.face.align } else { 0u8 }
+    let spare=available+inset_x(s)-mark.w
+    mark.x=x+if s.center || align==1 { spare/2.0 } else if align==2 { spare } else { 0.0 }
+    mark.y=y
+    let h=mark.h
+    scene.marks.push(move mark)
+    protect(mut scene,y,h)
+    h-inset_y(s)
+}
+
+struct LineBox {
+    left: f64
+    y: f64
+    width: f64
+    first:u64
+    align:u8
+    strut:f64
+    baseline:f64
+    pending:f64=0.0
+    used: f64 = 0.0
+    height: f64 = 0.0
+    space: bool = false
+    wrap: FloatArea=FloatArea {}
+    narrow:bool=false
+    above:f64=0.0
+    below:f64=0.0
+    edge:f64=0.0
+}
+
+fn flush(mut scene:Scene,mut line:LineBox,wrap:bool=false) {
+    if line.first<scene.marks.len() {
+        // Blink resolves line metrics to fixed-point layout units (1/64 CSS px).
+        let h=larger(line.strut,line.height)
+        let mid=line.baseline
+        if line.above>0.0 || line.below>0.0 || line.edge>0.0 {
+            let above=larger(line.above,h*0.5+mid)
+            let below=larger(line.below,h*0.5-mid)
+            h=larger(above+below,line.edge)
+            mid=above-h*0.5
+        }
+        line.height=larger(0.01171875,(h*64.0/0.75+0.0000001).to_u64().to_f64()*0.01171875)
+        // Do not round through the top edge of a baseline-aligned image.
+        if line.above>0.0 || line.below>0.0 || line.edge>0.0 { line.height=h }
+        let dx=if line.align==3 { 0.0 } else { (line.width-line.used)*line.align.to_f64()*0.5 }
+        let advance=0.0
+        if wrap && line.align==3 {
+            let gaps:u64=0
+            for i in line.first..scene.marks.len() {
+                if scene.marks[i].separated { gaps+=1 }
+            }
+            if gaps>0 { advance=(line.width-line.used)/gaps.to_f64() }
+        }
+        for k in line.first..scene.marks.len() {
+            if scene.marks[k].separated { dx+=advance }
+            scene.marks[k].x+=dx
+            if scene.marks[k].kind==.Picture || scene.marks[k].kind==.Vector {
+                let valign=scene.marks[k].baseline
+                let anchor=if valign<0.0 { 0.0 } else if valign>0.0 { line.height } else { line.height*0.5+mid }
+                scene.marks[k].y+=line.y+anchor
+                continue
+            }
+            scene.marks[k].baseline=mid
+            scene.marks[k].y=line.y
+            scene.marks[k].h=line.height
+        }
+        protect(mut scene,line.y,line.height)
+        line.y+=line.height
+        if line.narrow && line.y>=line.wrap.until {
+            line.left-=line.wrap.left
+            line.width+=line.wrap.left+line.wrap.right
+            line.narrow=false
+        }
+    }
+    line.first=scene.marks.len()
+    line.used=0.0
+    line.height=0.0
+    line.above=0.0
+    line.below=0.0
+    line.edge=0.0
+    line.space=false
+}
+
+fn words(mut scene:Scene,mut line:LineBox,raw:str,id:u64,f:Face,link:u64) fails { Unsupported } {
+    let at=skip_space(raw,0)
+    let space=measure(" ",f,scene.fonts)
+    if at>0 && !line.space {
+        line.space=true
+        line.pending=space
+    }
+    let first=scene.marks.len()
+    if line.align!=3 && at==0 && !raw.is_empty() && !whitespace(raw.byte(raw.len()-1)) &&
+        raw.len()<=128 && !raw.contains("  ") && std.bytes.find_byte3(raw,0,raw.len(),10,13,9)==raw.len() && std.bytes.find_byte(raw,0,raw.len(),12)==raw.len() {
+        let w=measure(raw,f,scene.fonts)
+        let gap=if line.space && line.used>0.0 { line.pending } else { 0.0 }
+        if line.used+w+gap<=line.width+0.001 {
+            scene.marks.push(Mark {kind:.Text,id,x:line.left+line.used+gap,y:line.y,w,link,value:raw.clone(),separated:gap>0.0})
+            text_bounds(mut line,f,scene.fonts)
+            line.used+=gap+w
+            line.space=false
+            return
+        }
+    }
+    while at<raw.len() {
+        let begin=at
+        while at<raw.len() && !whitespace(raw.byte(at)) { at+=1 }
+        let word=raw[begin..at]
+        let w=measure(word,f,scene.fonts)
+        let gap=if line.space && line.used>0.0 { line.pending } else { 0.0 }
+        let broken=false
+        if !f.nowrap && line.used+gap+w>line.width+0.001 && word.len()>2 && word.len()<=256 {
+            let best:u64=0
+            for i in 1..word.len()-1 {
+                if word.byte(i)!=45 || word.byte(i+1)==45 || word.byte(i-1)==45 { continue }
+                let width=measure(word[0..i+1],f,scene.fonts)
+                if line.used+gap+width>line.width+0.001 { break }
+                best=i+1
+                w=width
+            }
+            if best!=0 {
+                at=begin+best
+                word=raw[begin..at]
+                broken=true
+            }
+        }
+        if line.used+gap+w>line.width+0.001 && line.space && !f.nowrap && line.used>0.0 {
+            flush(mut scene,mut line,true)
+            gap=0.0
+        }
+        if line.used+gap+w>line.width+0.1 {
+            if !f.break_words || f.nowrap { fail Unsupported {reason:"Text extends past the printable column"} }
+            split_word(mut scene,mut line,word.clone(),id,f,link)?
+            line.pending=space
+            line.space=at<raw.len()
+            at=skip_space(raw,at)
+            continue
+        }
+        if line.align!=3 && scene.marks.len()>first && scene.marks.len()>line.first {
+            let k=scene.marks.len()-1
+            if gap>0.0 { scene.marks[k].value.push(" ") }
+            scene.marks[k].value.push(word)
+            scene.marks[k].w+=gap+w
+        } else {
+            scene.marks.push(Mark {kind:.Text,id,x:line.left+line.used+gap,y:line.y,w,link,value:word.clone(),separated:gap>0.0})
+        }
+        line.used+=gap+w
+        text_bounds(mut line,f,scene.fonts)
+        if broken {
+            flush(mut scene,mut line,true)
+            continue
+        }
+        line.pending=space
+        line.space=at<raw.len()
+        at=skip_space(raw,at)
+    }
+}
+
+fn transformed(value:str,f:Face) -> str {
+    if f.transform==1 {
+        if f.turkic { return std.text.upper(value.replace("i","İ").replace("ı","I")) }
+        return std.text.upper(value)
+    }
+    if f.turkic { return std.text.lower(value.replace("I","ı").replace("İ","i")) }
+    std.text.lower(value)
+}
+
+// Replaced elements contribute to a line's ascent and descent while
+// retaining their own aspect ratio. Their Y offset is relative to the
+// baseline (or to the top/bottom edge) until the line is complete.
+fn inline_media(mut scene:Scene,mut line:LineBox,nodes:Vec<Node>,id:u64) fails { Unsupported } {
+    let n=nodes[id]
+    let s=n.style
+    let m=s.margin
+    let face=nodes[n.parent].style.face
+    let a=media_mark(mut scene,nodes,id,line.width-inset_x(s)-m.left-m.right)?
+    let gap=if line.space && line.used>0.0 { line.pending } else { 0.0 }
+    let width=a.w+m.left+m.right
+    if line.used>0.0 && line.used+gap+width>line.width+0.001 {
+        if face.nowrap { fail Unsupported {reason:"Inline image exceeds a nonwrapping line"} }
+        flush(mut scene,mut line,true)
+        gap=0.0
+    }
+    a.x=line.left+line.used+gap+m.left
+    a.separated=gap>0.0
+    if s.alignment_set && (s.valign==0 || s.valign==2) {
+        a.baseline=if s.valign==0 { -1.0 } else { 1.0 }
+        a.y=if s.valign==0 { m.top } else { -a.h-m.bottom }
+        line.edge=larger(line.edge,m.top+a.h+m.bottom)
+    } else {
+        a.y=if s.alignment_set && s.valign==1 { -0.5*(a.h+m.bottom-m.top)-face.size*0.25 } else { -a.h-m.bottom }
+        line.above=larger(line.above,m.top-a.y)
+        line.below=larger(line.below,a.y+a.h+m.bottom)
+    }
+    scene.marks.push(move a)
+    line.used+=width+gap
+    line.space=false
+}
+
+fn inline_content(mut scene:Scene,mut line:LineBox,nodes:Vec<Node>,id:u64,link:u64) fails { Unsupported } {
+    let n=nodes[id]
+    if n.tag=="#" {
+        let f=nodes[n.parent].style.face
+        if line.first<scene.marks.len() && !line.space { join_run(mut scene,mut line,nodes,n.text,f)? }
+        if nodes[n.parent].style.ellipsis && f.nowrap {
+            let value=collapsed(n.text)
+            let room=line.width-line.used
+            if measure(value,f,scene.fonts)>room {
+                let width=measure("…",f,scene.fonts)
+                if width>room { fail Unsupported {reason:"No room for ellipsis"} }
+                let stop:u64=0
+                let prev:u64=0
+                while stop<value.len() {
+                    let end=stop+std.text.scalar_len(value.byte(stop))
+                    if f.resource>=12 && f.kern {
+                        let tt=scene.fonts.active[f.resource-12]
+                        for c in value[stop..end].chars() {
+                            let g=glyph(tt,c)
+                            width+=pair_shift(tt,prev,g)*f.size/tt.em
+                            prev=g
+                        }
+                    }
+                    width+=measure(value[stop..end],f,scene.fonts)
+                    if width>room { break }
+                    stop=end
+                }
+                let short=value[0..stop].clone()
+                short.push("…")
+                words(mut scene,mut line,short,n.parent,f,link)?
+            } else { words(mut scene,mut line,value,n.parent,f,link)? }
+        } else if f.pre { literal(mut scene,mut line,n.text,n.parent,f,link)? }
+        else if f.transform!=0 { words(mut scene,mut line,transformed(n.text,f),n.parent,f,link)? }
+        else { words(mut scene,mut line,n.text,n.parent,f,link)? }
+        return
+    }
+    if n.style.display==.Hidden { return }
+    if n.tag=="input" || n.tag=="meter" || n.tag=="progress" || n.tag=="select" {
+        control(mut scene,mut line,nodes,id)?
+        return
+    }
+    if n.tag=="br" {
+        if line.first==scene.marks.len() { line.y+=line_size(n.style.face) }
+        flush(mut scene,mut line)
+        return
+    }
+    if n.tag=="img" || n.tag=="svg" {
+        inline_media(mut scene,mut line,nodes,id)?
+        return
+    }
+    if n.style.display!=.Inline {
+        fail Unsupported {reason:"Unsupported inline layout"}
+    }
+    let anchor=if n.tag=="a" { id } else { link }
+    let left=n.style.pad.left+n.style.left.size+n.style.margin.left
+    let right=n.style.pad.right+n.style.right.size+n.style.margin.right
+    if left!=0.0 || right!=0.0 {
+        if n.children.len()!=1 || nodes[n.children[0]].tag!="#" {
+            fail Unsupported {reason:"Multi-part inline boxes need a browser"}
+        }
+        let value=nodes[n.children[0]].text
+        let size=measure(value,n.style.face,scene.fonts)+left+right
+        let gap=if line.space { line.pending } else { 0.0 }
+        if line.used+size+gap>line.width && line.used>0.0 { flush(mut scene,mut line,true) }
+        if size>line.width { fail Unsupported {reason:"Inline box wider than its column"} }
+    }
+    line.used+=left
+    for child in n.children { inline_content(mut scene,mut line,nodes,child,anchor)? }
+    line.used+=right
+}

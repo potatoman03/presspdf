@@ -1,0 +1,437 @@
+{
+  "dpi": 144,
+  "documents": {
+    "micro-box-model": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 66572,
+      "changedPct": 3.32202,
+      "meanAbsError": 3.6775,
+      "maxError": 241
+    },
+    "micro-flexbox": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 793551,
+      "changedPct": 39.59914,
+      "meanAbsError": 26.92846,
+      "maxError": 241
+    },
+    "micro-grid": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 571982,
+      "changedPct": 28.54259,
+      "meanAbsError": 33.62754,
+      "maxError": 241
+    },
+    "micro-media-svg": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 135906,
+      "changedPct": 6.78187,
+      "meanAbsError": 4.72803,
+      "maxError": 246
+    },
+    "micro-paged-media": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 358454,
+      "changedPct": 5.96243,
+      "meanAbsError": 5.86521,
+      "maxError": 241
+    },
+    "micro-tables": {
+      "pages": [
+        2,
+        2
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": false,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 796756,
+      "changedPct": 19.87954,
+      "meanAbsError": 15.64021,
+      "maxError": 241
+    },
+    "micro-turkish-utf8": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 75504,
+      "changedPct": 3.76774,
+      "meanAbsError": 3.82853,
+      "maxError": 241
+    },
+    "micro-typography": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 573232,
+      "changedPct": 28.60496,
+      "meanAbsError": 19.31783,
+      "maxError": 241
+    },
+    "micro-ua-defaults": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 121893,
+      "changedPct": 6.08261,
+      "meanAbsError": 9.89672,
+      "maxError": 255
+    },
+    "micro-visuals": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": false,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 474674,
+      "changedPct": 23.6868,
+      "meanAbsError": 17.94849,
+      "maxError": 246
+    },
+    "preset-catalog": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": false,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 502718,
+      "changedPct": 25.08623,
+      "meanAbsError": 10.98665,
+      "maxError": 247
+    },
+    "preset-invoice": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 382932,
+      "changedPct": 19.10876,
+      "meanAbsError": 12.03417,
+      "maxError": 240
+    },
+    "preset-multilingual": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 214180,
+      "changedPct": 10.68784,
+      "meanAbsError": 5.45863,
+      "maxError": 241
+    },
+    "preset-report": {
+      "pages": [
+        4,
+        4
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 947343,
+      "changedPct": 11.81839,
+      "meanAbsError": 7.384,
+      "maxError": 251
+    },
+    "preset-resume": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 203653,
+      "changedPct": 10.16253,
+      "meanAbsError": 8.5238,
+      "maxError": 241
+    },
+    "preset-showcase": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 450191,
+      "changedPct": 7.48836,
+      "meanAbsError": 5.92441,
+      "maxError": 255
+    },
+    "preset-spec": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 485176,
+      "changedPct": 8.07029,
+      "meanAbsError": 8.0187,
+      "maxError": 251
+    },
+    "preset-stress100": {
+      "pages": [
+        101,
+        101
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 20649855,
+      "changedPct": 10.2025,
+      "meanAbsError": 5.50531,
+      "maxError": 251
+    },
+    "preset-stress50": {
+      "pages": [
+        51,
+        51
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": false,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 75101754,
+      "changedPct": 73.48367,
+      "meanAbsError": 11.06497,
+      "maxError": 251
+    },
+    "preset-telemetry": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": false,
+      "sameImageCount": false,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 311271,
+      "changedPct": 15.5328,
+      "meanAbsError": 18.32238,
+      "maxError": 242
+    },
+    "preset-ticket": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 251780,
+      "changedPct": 12.56412,
+      "meanAbsError": 15.59828,
+      "maxError": 243
+    },
+    "report-a-annual-all-elements": {
+      "pages": [
+        3,
+        3
+      ],
+      "sameText": true,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 564671,
+      "changedPct": 9.39259,
+      "meanAbsError": 6.28803,
+      "maxError": 255
+    },
+    "report-b-image-catalog": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": true,
+      "sameImageCount": false,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 528126,
+      "changedPct": 26.35412,
+      "meanAbsError": 8.13058,
+      "maxError": 254
+    },
+    "report-c-telemetry-lab": {
+      "pages": [
+        1,
+        1
+      ],
+      "sameText": false,
+      "sameTextWithoutWhitespace": false,
+      "sameImageCount": true,
+      "sameLinks": true,
+      "sameSize": true,
+      "exactPages": 0,
+      "pixelIdentical": false,
+      "exact": false,
+      "differentPixels": 323329,
+      "changedPct": 16.1345,
+      "meanAbsError": 14.91497,
+      "maxError": 242
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "driverHashes": {
+    "press.mjs": "fb9d08705daa8c4d7ebc582e32bc141296e29aafba5614770ae1169371a98882",
+    "native.mjs": "4660f1a25265c044eb2b19c60859d68dbe7ad839ec68aeb42e753a6c7e568b9f",
+    "auto.mjs": "5222093bcffb8ea4d0fc0fab255c0f67ba4eefe09cb5ee07bc10f3e18fcd2c8b",
+    "output.mjs": "a41927a982087f20171e21635ab446d5d3fe75dbc8c60e82791c5855e4ec6d35",
+    "bench/browser.mjs": "3dd34463e2dad3087bb2a99d23c4ff57f19af57e4471eb05ea60c1a1479b65db",
+    "bench/stored-zip.mjs": "00d4f92260d3deb967e500ad2ad51bcc639a417ae866d438f1d23ec740852a7d",
+    "bench/run.py": "8db67add26f0f351a628a92d57a4fcbf52e06b18dbb2f93bb62ca4d6d634d757",
+    "bench/baseline.blood.in": "05a45ba855b59a1f5a0843921a3f3ba170885e2de89d29cd60ae6af49b2db916",
+    "package-lock.json": "dcd12e7690cb5ac10f4016357b13ad1561c38fe96d6f11fd9adf52475fb5a5a3"
+  },
+  "loadAverage1mBeforeRounds": [
+    3.16,
+    3.23,
+    3.42,
+    3.3,
+    3.28,
+    3.32
+  ],
+  "corpus": "raster",
+  "archive": false,
+  "documents": 96,
+  "htmlBytes": 12949778,
+  "sha256": "f2742fd08eb3f6c293608ec428c935eac807c83e09ddb661cb070c64fff41e40",
+  "rounds": 6,
+  "workers": 1,
+  "order": [
+    [
+      "presspdf",
+      "bloodpdf",
+      "chrome",
+      "press",
+      "native",
+      "auto"
+    ],
+    [
+      "bloodpdf",
+      "chrome",
+      "press",
+      "native",
+      "auto",
+      "presspdf"
+    ],
+    [
+      "chrome",
+      "press",
+      "native",
+      "auto",
+      "presspdf",
+      "bloodpdf"
+    ],
+    [
+      "press",
+      "native",
+      "auto",
+      "presspdf",
+      "bloodpdf",
+      "chrome"
+    ],
+    [
+      "native",
+      "auto",
+      "presspdf",
+      "bloodpdf",
+      "chrome",
+      "press"
+    ],
+    [
+      "auto",
+      "presspdf",
+      "bloodpdf",
+      "chrome",
+      "press",
+      "native"
+    ]
+  ],
+  "freshPages": false,
+  "autoRoutes": [
+    {
+      "native": 96,
+      "chromium": 0
+    },
+    {
+      "native": 96,
+      "chromium": 0
+    },
+    {
+      "native": 96,
+      "chromium": 0
+    },
+    {
+      "native": 96,
+      "chromium": 0
+    },
+    {
+      "native": 96,
+      "chromium": 0
+    },
+    {
+      "native": 96,
+      "chromium": 0
+    }
+  ],
+  "pdfBytesLastRound": {
+    "presspdf": 9795704,
+    "bloodpdf": 16315811,
+    "chrome": 18943014,
+    "press": 18941918,
+    "native": 9795704,
+    "auto": 9795704
+  },
+  "timesMs": {
+    "presspdf": [
+      111.125,
+      112.576,
+      130.5,
+      110.677,
+      112.16,
+      111.669
+    ],
+    "bloodpdf": [
+      913.932,
+      927.591,
+      904.028,
+      941.565,
+      920.529,
+      903.661
+    ],
+    "chrome": [
+      2225.492,
+      2286.996,
+      2289.092,
+      2245.913,
+      2251.564,
+      2256.409
+    ],
+    "press": [
+      2596.32,
+      2587.248,
+      2612.167,
+      2599.108,
+      2609.787,
+      2628.83
+    ],
+    "native": [
+      233.9,
+      248.747,
+      236.882,
+      236.993,
+      253.573,
+      236.25
+    ],
+    "auto": [
+      237.185,
+      244.958,
+      235.493,
+      236.178,
+      238.139,
+      238.115
+    ]
+  },
+  "mediansMs": {
+    "presspdf": 111.9145,
+    "bloodpdf": 917.2305,
+    "chrome": 2253.9865,
+    "press": 2604.4475,
+    "native": 236.9375,
+    "auto": 237.65
+  },
+  "machine": "macOS-26.4.1-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M5 Pro",
+  "node": "v25.9.0",
+  "blood": "blood 0.0.25 (store vintage #e480e909)",
+  "nativeBytes": 3178389,
+  "nativeSha256": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5",
+  "bloodpdfSha256": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5",
+  "puppeteer": "26.3.0",
+  "chromium": "HeadlessChrome/160.0.8195.19",
+  "presspdfBuild": {
+    "compiler": "blood",
+    "flags": [
+      "build",
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "full"
+    ],
+    "profile": {
+      "documents": 9000,
+      "seed": 5819302
+    },
+    "binary": "5c1fd9bbc5b491600d5d847782925227220570b6fb743660f8fe699088feccf5"
+  },
+  "bloodpdfBuild": {
+    "compiler": "blood",
+    "flags": [
+      "build",
+      "--release",
+      "--opt",
+      "3",
+      "--lto",
+      "full"
+    ],
+    "profile": {
+      "documents": 9000,
+      "seed": 5819302
+    },
+    "binary": "0546341eab1085c355bc4061e15c2bb53db657619bc02012da9e2466f81d15f5"
+  }
+}
