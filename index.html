@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafbf9" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="Compare PressPDF, Puppeteer and BloodPDF prints side by side. Inspect real page images, changed pixels and measured timings across 115 HTML files."
+    />
+    <meta property="og:title" content="PressPDF · Side-by-side PDF comparison" />
+    <meta
+      property="og:description"
+      content="The same page, four missing pictures. Compare actual PDF renders and explore speed, memory and fidelity across 115 HTML files."
+    />
+    <meta property="og:image" content="https://potatoman03.github.io/presspdf/preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Side-by-side prints of page 7 before and after PressPDF checked mode waited for the images."
+    />
+    <meta property="og:url" content="https://potatoman03.github.io/presspdf/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://potatoman03.github.io/presspdf/" />
+    <title>PressPDF · Compare HTML to PDF renderers</title>
+    <link rel="icon" href="press.svg" />
+    <link rel="preload" href="fonts/regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="results/field-test.json" as="fetch" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="viewer.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a href="#compare" data-go="compare" class="mark" aria-label="PressPDF comparison"
+          ><img src="press.svg" alt="" width="27" height="30" /> PressPDF <span>HTML to PDF</span></a
+        >
+        <nav aria-label="Comparison sections">
+          <a href="#compare" data-go="compare" aria-current="page">Compare</a>
+          <a href="#speed" data-go="speed">Speed &amp; RAM</a>
+          <a href="#coverage" data-go="coverage">Coverage</a>
+          <a href="#faults" data-go="faults">Failures</a>
+          <a href="#method" data-go="method">Method</a>
+        </nav>
+        <div class="actionline">
+          <a
+            class="github"
+            href="https://github.com/potatoman03/presspdf"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open the PressPDF project on GitHub"
+            ><span>GitHub</span> ↗</a
+          >
+          <button type="button" id="share" class="share">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10.5 13.5a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07L12 5m1.5 5.5a5 5 0 0 0-7.07 0l-3 3a5 5 0 1 0 7.07 7.07L12 19"
+              /></svg
+            ><span id="sharelabel" aria-live="polite" aria-live="polite">Copy link</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="wrap notice" id="problem" role="alert" hidden></div>
+    <noscript
+      ><div class="wrap notice">
+        The comparison requires JavaScript. <a href="results/field-report.pdf">Read the PDF version</a>.
+      </div></noscript
+    >
+    <main class="wrap main">
+      <section id="compare" class="section compare">
+        <aside>
+          <div class="choice">
+            <div class="row">
+              <label for="casepick" class="eyebrow">Print sample</label
+              ><span id="index" class="small"></span>
+            </div>
+            <div class="selectrow">
+              <select id="casepick" aria-label="Choose a print sample">
+                <option>Loading prints…</option>
+              </select>
+              <button id="back" title="Previous sample" aria-label="Previous sample">←</button
+              ><button id="next" title="Next sample" aria-label="Next sample">→</button>
+            </div>
+          </div>
+          <div class="kicker" id="kind">Live web / Marie Curie</div>
+          <h1 id="subject">Four missing pictures</h1>
+          <p id="caption">
+            Two prints of the same Wikipedia page. PressPDF waited for the illustrations before saving.
+          </p>
+          <div id="fact">
+            <strong id="metric"></strong>
+            <p id="metricnote"></p>
+          </div>
+          <p id="expl"></p>
+          <div class="related">
+            <a id="source" target="_blank" rel="noreferrer">View source ↗</a>
+            <a href="#speed" class="linkbtn" data-go="speed">See benchmarks →</a>
+          </div>
+        </aside>
+        <div id="dock">
+          <div id="board" class="board">
+            <div class="tools">
+              <div id="layout" role="group" aria-label="View mode">
+                <button data-mode="side" aria-pressed="true">
+                  <svg viewBox="0 0 20 18" aria-hidden="true">
+                    <rect x="1.5" y="2" width="6.7" height="14" rx="1" />
+                    <rect x="11.8" y="2" width="6.7" height="14" rx="1" /></svg
+                  >Side by side
+                </button>
+                <button data-mode="slider" aria-pressed="false">
+                  <svg viewBox="0 0 20 18" aria-hidden="true">
+                    <path d="M10 1v16M2 9h5L5 7m2 2-2 2m13-2h-5l2-2m-2 2 2 2" /></svg
+                  >Slider
+                </button>
+                <button data-mode="difference" aria-pressed="false">
+                  <svg viewBox="0 0 20 18" aria-hidden="true">
+                    <circle cx="7" cy="9" r="6" />
+                    <circle cx="13" cy="9" r="6" /></svg
+                  >Difference
+                </button>
+              </div>
+              <div class="expander">
+                <button id="magnify" hidden aria-label="Switch between fitted size and full resolution">
+                  100%
+                </button>
+                <button id="expand" aria-label="Enlarge comparison" title="Expand comparison">
+                  <svg viewBox="0 0 20 18" aria-hidden="true">
+                    <path d="M7 2H3v4m10-4h4v4M3 12v4h4m6 0h4v-4" /></svg
+                  ><span>Expand</span>
+                </button>
+              </div>
+            </div>
+            <div id="pair">
+              <label
+                ><i></i
+                ><select id="first" aria-label="Left renderer"></select
+                ><span id="labelA"></span
+              ></label>
+              <button id="swap" title="Swap renderers" aria-label="Swap renderers">⇄</button>
+              <label
+                ><i></i
+                ><select id="second" aria-label="Right renderer"></select
+                ><span id="labelB"></span
+              ></label>
+            </div>
+            <div id="pan" role="group" tabindex="0" aria-label="Comparison pages">
+              <div id="stage" data-mode="side">
+                <div id="left" class="paper"><img id="imgA" draggable="false" alt="Left PDF page" /></div>
+                <div id="right" class="paper">
+                  <img id="imgB" draggable="false" alt="Right PDF page" />
+                </div>
+                <canvas
+                  id="changes"
+                  width="1"
+                  height="1"
+                  aria-label="Different pixels shown in orange"
+                  hidden
+                ></canvas>
+                <div id="handle" hidden><span>‹ ›</span></div>
+                <input
+                  type="range"
+                  id="swipe"
+                  min="0"
+                  max="100"
+                  value="50"
+                  step="0.1"
+                  aria-label="Reveal more of the left print"
+                  hidden
+                />
+              </div>
+            </div>
+            <div class="boardnote">
+              <span id="readout" aria-live="polite">Loading print images…</span><span id="page"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <dialog id="lightbox" aria-label="Larger comparison"></dialog>
+      <section id="speed" class="section content" hidden>
+        <div class="intro">
+          <div class="kicker">End-to-end timings · Apple M5 Pro</div>
+          <h1>How much faster is it?</h1>
+          <p>
+            On the 66 files it accepted, native PressPDF took 65.6 ms versus 1.20 s for Puppeteer and 515
+            ms for BloodPDF. The default import uses Chromium to protect layout and check assets. Pick the
+            workflow that matches your app.
+          </p>
+        </div>
+        <div class="controls">
+          <select id="workload" aria-label="Workload">
+            <option value="accepted">66 native-compatible files · one worker</option>
+            <option value="compatible">114 mixed files · a fresh page per file</option>
+            <option value="reuse">114 mixed files · one reused page</option>
+            <option value="single">1 weather report · cold process</option>
+            <option value="text">18 compatible text files</option>
+            <option value="monthly">48 monthly charts and tables</option>
+            <option value="steady">66 compatible files · warm Node service</option>
+          </select>
+          <div class="chips">
+            <button id="time" class="active" aria-pressed="true">Time</button
+            ><button id="rss" aria-pressed="false">Peak RAM</button>
+          </div>
+        </div>
+        <div class="plot" id="plot"></div>
+        <p class="big" id="verdict" aria-live="polite"></p>
+        <p id="speedcopy"></p>
+        <p id="trials" class="compact"></p>
+        <details>
+          <summary>Individual trials</summary>
+          <div id="trialseries" class="table"></div>
+        </details>
+        <h2>Why the same 114 files give different results</h2>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Page strategy</th>
+                <th class="num">Puppeteer</th>
+                <th class="num">Checked</th>
+                <th class="num">Auto</th>
+                <th class="num">Auto on native</th>
+              </tr>
+            </thead>
+            <tbody id="mixed"></tbody>
+          </table>
+        </div>
+        <p class="compact">
+          The first sorted file needed Chromium. A reused automatic page stayed in that browser for every
+          subsequent job. Fresh pages cost more to open, but each file can choose its own renderer. This
+          comparison excludes one cover image that blocked both PressPDF browser paths.
+        </p>
+        <details>
+          <summary>All 115 attempts, including the refusal</summary>
+          <p>
+            In each of nine rounds, plain Puppeteer saved 115 PDFs. Automatic and checked each wrote 114.
+            These end-to-end times include the rejected job. No speed ratio is calculated on incomplete
+            batches.
+          </p>
+          <div class="table" id="unfiltered"></div>
+        </details>
+      </section>
+      <section id="coverage" class="section content" hidden>
+        <div class="intro">
+          <div class="kicker">115 local inputs · 202 reference pages</div>
+          <h1>Which documents held up?</h1>
+          <p>
+            The test kept every input. An exact match requires the same page count, page dimensions, RGB
+            output at 144 dpi, normalized text, link targets and image counts per page.
+          </p>
+        </div>
+        <div class="scoreline">
+          <div>
+            <b>114 / 115</b>
+            <p>Checked matched all 196 pages it printed. One six-page report stopped.</p>
+          </div>
+          <div>
+            <b>66 / 115</b>
+            <p>
+              Native produced 78 pages. All 66 kept the non-whitespace text. No page matched every pixel.
+            </p>
+          </div>
+          <div>
+            <b>48 / 115</b>
+            <p>
+              Automatic matched 48 documents through Chromium. It used native for 66 and rejected one.
+            </p>
+          </div>
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Input family</th>
+                <th class="num">Files</th>
+                <th class="num">Ref. pages</th>
+                <th class="num">Native printed</th>
+                <th class="num">Checked exact</th>
+                <th class="num">Auto exact</th>
+              </tr>
+            </thead>
+            <tbody id="groupstats"></tbody>
+          </table>
+        </div>
+        <p class="compact">
+          The two handbook rows use the same 16 source files with different HTML exporters. All weather
+          reports use one design and different observations. Poster and flyer use one design with two
+          print styles. These are 115 distinct HTML inputs, with unequal representation of each layout.
+        </p>
+        <h2>Live pages</h2>
+        <p>
+          Sixteen addresses were requested. Fifteen returned a document. Checked saved 13, including 11
+          exact matches to plain Puppeteer. On both Wikipedia articles it matched the additional Chromium
+          print that explicitly decoded the images. Two websites had failed fonts.
+        </p>
+        <div class="compact">
+          Images count drawing occurrences in the PDF. One source image can be drawn multiple times. Live
+          content can change between visits.
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Live source</th>
+                <th class="num">Pages</th>
+                <th class="num">Plain images</th>
+                <th class="num">Checked images</th>
+                <th>Checked result</th>
+              </tr>
+            </thead>
+            <tbody id="net"></tbody>
+          </table>
+        </div>
+        <h2>Inspect each local input</h2>
+        <div class="controls">
+          <select aria-label="Filter input family" id="filter">
+            <option value="all">All 115 files</option></select
+          ><span class="small" id="nshown"></span>
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Document / source</th>
+                <th>Checked</th>
+                <th>Native result</th>
+                <th>Auto route</th>
+                <th>BloodPDF</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p class="compact">
+          Percentages give the proportion of pixels that changed, including white space. Page count
+          changes are reported separately. A change in page dimensions can prevent an exact match even
+          with the same words.
+        </p>
+      </section>
+      <section id="faults" class="section content" hidden>
+        <div class="intro">
+          <div class="kicker">Mailgun invoice · controlled failures</div>
+          <h1>What happens when a logo goes missing?</h1>
+          <p>
+            Each trial started with a previously saved PDF. For 10 types of broken assets or script
+            errors, checked mode blocked the print and kept the old file. Plain Puppeteer wrote a new PDF
+            in every trial.
+          </p>
+        </div>
+        <div class="scoreline">
+          <div>
+            <b>30 / 30</b>
+            <p>Faulty prints stopped by checked mode.</p>
+          </div>
+          <div>
+            <b>30 / 30</b>
+            <p>Prior PDFs preserved byte for byte.</p>
+          </div>
+          <div>
+            <b>6 / 6</b>
+            <p>Pending balances still printed without an effective data check.</p>
+          </div>
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Plain Puppeteer</th>
+                <th>Checked PressPDF</th>
+                <th>What happened</th>
+              </tr>
+            </thead>
+            <tbody id="faultrows"></tbody>
+          </table>
+        </div>
+        <div class="notice">
+          <p>
+            <b>Use an application readiness signal.</b> A successful image decode says nothing about
+            whether a balance or a chart is final. Set a readiness marker only after the data is valid and
+            drawn, then wait for it before printing.
+          </p>
+        </div>
+        <pre>
+await page.waitForSelector('[data-ready="yes"]')
+await page.pdf({ path: 'invoice.pdf', printBackground: true })</pre>
+        <h2>Why the six-page report stopped</h2>
+        <p>
+          A first-page CSS background triggered a JPEG request during the print operation. Checked mode
+          withheld the entire PDF. We reproduced the problem with the original linked stylesheet and with
+          all assets embedded. Preloading the known cover before printing made all six pages match in both
+          variants.
+        </p>
+        <pre>
+await page.evaluate(async () =&gt; {
+  const cover = new Image()
+  cover.src = new URL('report-cover.jpg', document.baseURI).href
+  await cover.decode()
+})</pre>
+        <p class="compact">
+          This example uses the linked sample’s filename. The test read the URL from the CSS page rule.
+          This was an extra step in the caller. The release and original results are unchanged.
+        </p>
+      </section>
+      <section id="method" class="section content" hidden>
+        <div class="download">
+          <a href="results/field-report.pdf" target="_blank" rel="noreferrer">Read the PDF ↗</a
+          ><a href="results/documents.csv" download>Documents CSV ↓</a
+          ><a href="results/timings.csv" download>Timings CSV ↓</a
+          ><a href="results/field-test.json" download>Results JSON ↓</a>
+        </div>
+        <div class="intro">
+          <div class="kicker">Verification record · 28 December 2026</div>
+          <h1>What the numbers cover</h1>
+        </div>
+        <div class="copy">
+          <h2>Build and references</h2>
+          <p>
+            A fresh checkout of
+            <a
+              href="https://github.com/potatoman03/presspdf/tree/01a8ed006f02f3f724c5f89e6844a0be40d238d4"
+              target="_blank"
+              rel="noreferrer"
+              >PressPDF 0.3.0, commit 01a8ed0</a
+            >
+            passed all 188 published SHA-256 checks. A separate Node consumer installed the supplied macOS
+            npm archive. Its binary and renderer code matched the checkout. The device was an 18-core
+            Apple M5 Pro with 64 GiB of RAM, macOS 26.4.1 and Node 25.9.0.
+          </p>
+          <p>
+            The comparison used Puppeteer 26.3.0 with Chrome Headless Shell 160.0.8195.19 and the release
+            benchmark’s optimized
+            <a
+              href="https://github.com/ilyasakin/bloodpdf/tree/9d19f80ba29801f9af7a8a5311413f31d09f0a39"
+              target="_blank"
+              rel="noreferrer"
+              >BloodPDF core at 9d19f80</a
+            >. It ran in the same file driver as PressPDF. Its executable matched the recorded SHA-256. No
+            HTTP wrapper was charged to BloodPDF.
+          </p>
+          <h2>Hold the work constant</h2>
+          <p>
+            End-to-end means a fresh process, directory discovery, input reads, parsing, layout, PDF
+            creation, individual file writes and process exit. The source HTML was already prepared. There
+            was no forced disk sync or OS cache flush. Each trial used one worker and one browser launch
+            per batch where applicable. The scripts rotated order and retained the first run. The separate
+            service test started its clock after a warmup print. The speed tests exclude live network
+            time.
+          </p>
+          <p>
+            All print drivers requested A4, backgrounds, CSS paper sizes and untagged output. The
+            complete-input trial rotated the first file and created a new page per document. The
+            compatible subsets were selected after checking success. Neither includes time saved by
+            failing. All tests used this workstation under ordinary background load. The
+            <a href="results/timings.csv" download>timing data</a> include the range and median for each
+            group.
+          </p>
+          <h2>Check the work</h2>
+          <p>
+            The viewer shows nine selected PDF pages as lossless WebP images. The Difference view compares
+            the red, green and blue channels of every pixel. For paper sizes that differ, it aligns the
+            top left corners and fills uncovered space with white. A matching page image alone does not
+            establish a match for the whole document.
+          </p>
+          <p>
+            Two fresh direct prints and a plain Chromium control that waited for images and fonts matched
+            across all 202 local reference pages. PyMuPDF compared 144 dpi RGB values and page dimensions,
+            plus extracted text, link targets and image counts. An exact result here cannot establish
+            identical metadata, tagging, font programs, behavior at other resolutions or an exact copy of
+            a live screen.
+          </p>
+          <p>
+            Native kept page counts on 66 of 66 accepted documents. It kept the non-whitespace text on the
+            same pages in 58. The other eight moved text between pages. Six documents had different link
+            annotations by page, including trailing slashes and moved anchors. BloodPDF produced all 115
+            PDFs and matched the page count in 100. These tests measure fidelity to Chromium.
+          </p>
+          <p id="repeatinfo"></p>
+          <h2>Which HTML?</h2>
+          <ul>
+            <li>
+              <a
+                href="https://github.com/mailgun/transactional-email-templates/tree/e05e59e8c1e0fa7ffbacc7a165a609fd37c590b5"
+                >Mailgun</a
+              >
+              and
+              <a
+                href="https://github.com/leemunroe/responsive-html-email-template/tree/60b5b6ddf9600e4b7d7e1ef60e5a3a8f1e56e186"
+                >Lee Munroe</a
+              >. Five existing HTML emails, unchanged.
+            </li>
+            <li>
+              <a href="https://github.com/basecamp/handbook/tree/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed"
+                >37signals handbook</a
+              >. All 16 Markdown files exported as complete Pandoc pages and as CommonMark fragments.
+            </li>
+            <li>
+              24 system manual pages exported by the macOS
+              <a href="https://mandoc.bsd.lv/man/mandoc.1.html">mandoc</a> HTML backend.
+            </li>
+            <li>
+              <a
+                href="https://github.com/CourtBouillon/weasyprint-samples/tree/6dc675b05a5cba59576dfaa8881ea6ccdccb13cc"
+                >WeasyPrint samples</a
+              >. Six standalone HTML print inputs with embedded original assets. We also served eight
+              linked variants over local HTTP, including 51-page and 32-page book prints. Both book prints
+              matched Chromium. The cover issue affected the report.
+            </li>
+            <li>
+              <a href="https://github.com/vega/vega-datasets">Vega Seattle weather</a>. One custom pandas
+              and Matplotlib design using all 1,461 daily observations from 2012 through 2015. Every
+              method retained the 8,766 table cells in their rows and the 48 charts’ original decoded RGB
+              buffers.
+            </li>
+          </ul>
+          <h2>How to choose</h2>
+          <p>
+            Use <code>presspdf</code> for layouts that need a browser. Use
+            <code>presspdf/native</code> after you have compared your documents with the target design.
+            Use <code>presspdf/auto</code> when layout differences are acceptable. A page that has
+            switched to Chromium keeps using it. A new page makes its own decision.
+          </p>
+          <p>
+            In the example on page 7, plain Puppeteer and PressPDF used the same live article. The
+            additional control set images to eager loading, called <code>decode()</code> and waited for
+            fonts. The article returned 24 pages. The two checked Wikipedia prints matched their
+            respective controls. PressPDF’s advantage here comes from how it waits for resources in
+            Chromium.
+          </p>
+
+          <details id="credits">
+            <summary>Image credits and licenses</summary>
+            <p>
+              These are rasterized excerpts of actual PDF prints. Page 7 shows
+              <a href="https://en.wikipedia.org/wiki/Marie_Curie">Marie Curie by Wikipedia contributors</a
+              >, formatted for print and compared under
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Wikimedia
+              Commons image credits appear below. The images were scaled within their printed pages.
+            </p>
+            <ul>
+              <li>
+                <a href="https://commons.wikimedia.org/wiki/File:Marie_Curie_1903.jpg">Portrait</a> by the
+                Nobel Foundation.
+              </li>
+              <li>
+                <a href="https://commons.wikimedia.org/wiki/File:Nobel_Pierre_et_Marie_Curie_1.jpg"
+                  >Nobel diploma</a
+                >
+                by Sofia Gisberg, retouched by Jebulon.
+              </li>
+              <li>
+                <a href="https://commons.wikimedia.org/wiki/File:Mme_P_Curie_P1300452_corrected2.jpg"
+                  >Business cards</a
+                >
+                photographed by David.Monniaux,
+                <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+              </li>
+              <li>
+                <a
+                  href="https://commons.wikimedia.org/wiki/File:Pierre_and_Marie_Curie_Vanity_Fair_1904-12-22.jpg"
+                  >Vanity Fair illustration</a
+                >
+                by Julius Mendes Price.
+              </li>
+            </ul>
+            <p>
+              The other specimens are credited in the viewer and linked above. WeasyPrint designs include
+              work by Madcats. See the <a href="credits/mailgun.txt">Mailgun license</a>,
+              <a href="credits/manual.txt">Berkeley manual page notice</a> and
+              <a href="credits/OFL-IBM-Plex.txt">IBM Plex Sans Open Font License</a>.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span
+        ><a
+          href="https://github.com/potatoman03/presspdf/tree/01a8ed006f02f3f724c5f89e6844a0be40d238d4"
+          target="_blank"
+          rel="noreferrer"
+          >PressPDF 0.3.0</a
+        >
+        &nbsp; / &nbsp; 28 Dec 2026 &nbsp; / &nbsp; Apple M5 Pro</span
+      >
+      <div>
+        <a href="#method/credits">Credits</a
+        ><a href="results/field-report.pdf" target="_blank" rel="noreferrer">PDF report ↗</a
+        ><a href="results/timings.csv" download>Timings CSV ↓</a>
+      </div>
+    </footer>
+  </body>
+</html>
