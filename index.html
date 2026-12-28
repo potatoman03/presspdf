@@ -31,8 +31,8 @@
     <link rel="preload" href="fonts/bold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="results/field-test.json" as="fetch" crossorigin />
     <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="lab/play.css" />
-    <script src="viewer.js" defer></script>
+    <link rel="stylesheet" href="lab/play.css?v=2" />
+    <script src="viewer.js?v=2" defer></script>
   </head>
   <body>
     <header>
@@ -62,7 +62,7 @@
               <path
                 d="M10.5 13.5a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07L12 5m1.5 5.5a5 5 0 0 0-7.07 0l-3 3a5 5 0 1 0 7.07 7.07L12 19"
               /></svg
-            ><span id="sharelabel" aria-live="polite" aria-live="polite">Copy link</span>
+            ><span id="sharelabel" aria-live="polite">Copy link</span>
           </button>
         </div>
       </div>
@@ -118,6 +118,7 @@
                 <option value="weather">Weather chart</option>
                 <option value="ticket">Event ticket</option>
                 <option value="pages">Multiple pages</option>
+                <option value="site">This website</option>
               </select>
             </div>
             <div class="submittools">
@@ -189,7 +190,7 @@
         </form>
         <div id="labWarning" role="alert" hidden></div>
         <div class="resultsline">
-          <span id="runState" role="status" aria-live="polite">Loading the field report…</span>
+          <span id="runState" role="status" aria-live="polite">Field report · sample comparison</span>
           <div class="pager" hidden>
             <button type="button" id="pageBack" aria-label="Previous PDF page">←</button>
             <span id="pdfIndex"></span>
@@ -203,13 +204,32 @@
           <button type="button" data-view="all" aria-pressed="false">All 3</button>
         </div>
         <input id="referenceFile" type="file" accept=".pdf,application/pdf" hidden />
-        <div id="outlets"></div>
+        <div id="outlets">
+          <img
+            class="sample-preview"
+            src="preview.png"
+            width="656"
+            loading="lazy"
+            alt="The same ocean field report rendered by PressPDF, BloodPDF and the browser."
+          />
+        </div>
         <p id="labLimits">
-          Both PDF times include creating the Wasm instance, encoding the input and copying the output.
-          They exclude fetching, compilation and previews. Browser time measures HTML layout only.
+          PDF times include Wasm setup and conversion. Browser + Wasm also includes layout and image
+          capture. Fetching, compilation and previews are excluded. Browser time covers HTML layout only.
         </p>
         <details class="lab-help">
-          <summary>How rendering and privacy work</summary>
+          <summary>Rendering settings and privacy</summary>
+          <label class="assist-setting"
+            ><input type="checkbox" id="allowAssist" checked /> Use browser assistance when PressPDF can’t
+            render a page</label
+          >
+          <p>
+            Both engines first receive the same static HTML. With assistance on,
+            <b>Browser + Wasm</b> retries unsupported pages using images of your browser’s layout.
+            PressPDF assembles them into a PDF with searchable text where possible. Its time includes both
+            attempts. This mode can change page breaks, omit links and lose some searchable characters. It
+            supports up to 16 pages within the image budget. Turn it off to see native results only.
+          </p>
           <p>
             PressPDF native and BloodPDF create downloadable PDF files on this device. PDFium draws those
             files for inspection. The browser pane displays a continuous, script-free HTML preview with
@@ -231,10 +251,9 @@
             paste it into the editor.
           </p>
           <p>
-            Scripts and embedded frames are disabled. Both PDF engines receive the same static document.
-            Reader mode creates a simplified copy with basic styling for all three views. Unsupported
-            layouts, inaccessible images and uncommon fonts can differ. HTML is limited to 16 MiB after
-            embedding assets.
+            Scripts and embedded frames are disabled. Reader mode creates a simplified copy with basic
+            styling for all three views. Unsupported layouts, inaccessible images and uncommon fonts can
+            differ. HTML is limited to 16 MiB after embedding assets.
           </p>
           <p>
             <a href="#method/credits">Credits and licenses</a> ·

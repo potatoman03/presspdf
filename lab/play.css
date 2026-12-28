@@ -238,6 +238,7 @@ body:has(#play:not([hidden])) .main {
   color: var(--sub);
   cursor: pointer;
 }
+#allowAssist,
 #allowAssets {
   margin: 0;
   accent-color: var(--green);
@@ -320,6 +321,20 @@ body:has(#play:not([hidden])) .main {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
+}
+.sample-preview {
+  display: block;
+  grid-column: 1/-1;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  border-radius: 11px;
+}
+.assist-setting {
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--green);
+  cursor: pointer;
 }
 .lab-pane {
   padding: 14px 15px 8px;
@@ -1025,4 +1040,11 @@ body:has(#play:not([hidden])) .past-bench {
 }
 body:has(#play:not([hidden])) .on-device {
   display: inline;
+}
+
+.pane-warning.assisted {
+  background: #eef7f2;
+  border-color: #c4ded1;
+  color: #2c5c4e;
+  overflow-wrap: anywhere;
 }

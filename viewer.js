@@ -665,7 +665,7 @@ function init(DATA) {
     });
     if (active === 'play') {
       document.title = 'HTML to PDF playground · PressPDF';
-      import('./lab/play.mjs')
+      import('./lab/play.mjs?v=2')
         .then(({ start }) => {
           if (active === 'play') start(sample);
         })

@@ -1,10 +1,12 @@
-import { prepare, fromURL, maxBytes } from './input.mjs';
+import { prepare, fromURL, maxBytes } from './input.mjs?v=2';
 import { printWasm, previewPDF, preload } from './client.mjs';
-import { browserLayout } from './browser.mjs';
+import { browserLayout } from './browser.mjs?v=2';
+import { capture } from './assist.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
 const names = { presspdf: 'PressPDF', bloodpdf: 'BloodPDF', browser: 'Browser' };
-const samples = ['field-report', 'invoice', 'weather', 'ticket', 'pages'];
+const samples = ['field-report', 'invoice', 'weather', 'ticket', 'pages', 'site'];
+const siteURL = document.querySelector('link[rel="canonical"]').href;
 const engines = ['presspdf', 'bloodpdf'];
 const nodes = {},
   pager = document.querySelector('.pager'),
@@ -27,8 +29,14 @@ let activeName = '',
 const source = $('inputHTML'),
   address = $('inputURL'),
   assets = $('allowAssets');
+function selectedExample() {
+  if (reader) return '';
+  if (mode === 'url')
+    return activeName === 'site' && address.value === siteURL && urlAssets ? 'site' : '';
+  return activeName !== 'site' && samples.includes(activeName) ? activeName : '';
+}
 function publicLink() {
-  const sample = mode === 'html' && !reader && samples.includes(activeName) ? activeName : '';
+  const sample = selectedExample();
   const hash = sample ? '#play/' + sample : '#play';
   $('play').dataset.route = hash;
   if (!$('play').hidden && location.hash !== hash) history.replaceState(null, '', hash);
@@ -118,8 +126,10 @@ function reset(label) {
     node.clock.textContent = '—';
     node.count.textContent = '';
     node.note.hidden = true;
+    node.note.classList.remove('assisted');
     node.note.textContent = '';
     if (node.save) {
+      node.article.querySelector('.lab-caption').textContent = 'Wasm · PDF';
       node.save.removeAttribute('href');
       node.save.setAttribute('aria-disabled', 'true');
     }
@@ -160,10 +170,8 @@ function changed() {
   }
   dirty = true;
   warning();
-  if (mode === 'html') {
-    $('example').value = '';
-    activeName = '';
-  }
+  $('example').value = '';
+  activeName = '';
   message('Input changed. Render to update the previews.');
   showSize();
   publicLink();
@@ -176,6 +184,7 @@ function setMode(value) {
     reset('Ready to render');
   }
   mode = value;
+  $('example').value = selectedExample();
   $('asHTML').setAttribute('aria-pressed', String(mode === 'html'));
   $('asURL').setAttribute('aria-pressed', String(mode === 'url'));
   $('htmlEntry').hidden = mode !== 'html';
@@ -292,16 +301,33 @@ async function openPDF(j, key) {
     if (fresh(j)) notice(key, 'Preview unavailable', error.message + ' Use the PDF download.', true);
   }
 }
-async function buildPDF(j, key) {
+async function buildPDF(j, key, retry) {
   const node = nodes[key];
-  notice(key, 'Rendering PDF…');
+  notice(key, retry ? 'Building PDF from browser layout…' : 'Rendering PDF…');
   try {
-    const result = await printWasm(key, j.source, j.signal);
+    const start = performance.now();
+    const source = retry ? await capture(j.web, j.signal) : j.source;
+    const prepareMs = performance.now() - start;
+    const result = await printWasm(key, source, j.signal);
     if (!fresh(j)) return;
     if (result.unsupported) {
+      if (key === 'presspdf' && !retry && $('allowAssist').checked) {
+        j.declined = result;
+        notice(key, 'Waiting for browser layout…');
+        return;
+      }
       notice(key, 'Unsupported HTML', result.unsupported, true);
       node.count.textContent = 'No PDF';
       return;
+    }
+    if (retry) {
+      result.ms += retry.ms + j.web.ms + prepareMs;
+      node.article.querySelector('.lab-caption').textContent = 'Browser + Wasm';
+      node.note.classList.add('assisted');
+      result.warning =
+        'Your browser laid out this page. PressPDF saved it as page images. Native mode reported “' +
+        retry.unsupported +
+        '”.';
     }
     const blob = new Blob([result.pdf], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
@@ -310,7 +336,8 @@ async function buildPDF(j, key) {
     node.count.textContent = fmtSize(blob.size);
     node.save.href = url;
     node.save.removeAttribute('aria-disabled');
-    node.save.download = key + '-' + (reader ? 'reader' : j.sample || 'document') + '.pdf';
+    node.save.download =
+      key + '-' + (reader ? 'reader' : j.sample || 'document') + (retry ? '-assisted' : '') + '.pdf';
     node.note.hidden = !result.warning;
     node.note.textContent = result.warning;
     j.files[key] = { pdf: result.pdf, size: blob.size };
@@ -331,7 +358,7 @@ async function run() {
     previews: {},
     files: {},
     running: true,
-    sample: mode === 'html' ? activeName : '',
+    sample: selectedExample(),
   });
   dirty = false;
   publicLink();
@@ -382,6 +409,13 @@ async function run() {
       if (fresh(j)) notice('browser', 'Layout unavailable', error.message, true);
     }
     if (!fresh(j)) return;
+    if (j.declined) {
+      if (j.web) {
+        message('Creating a browser-assisted PressPDF file…');
+        await buildPDF(j, 'presspdf', j.declined);
+        if (!fresh(j)) return;
+      } else notice('presspdf', 'Unsupported HTML', j.declined.unsupported, true);
+    }
     message('Opening the rendered PDFs…');
     await Promise.all(Object.keys(j.files).map((key) => openPDF(j, key)));
     if (!fresh(j)) return;
@@ -409,6 +443,16 @@ async function loadExample(name) {
   if (!samples.includes(name)) return;
   cancel();
   const request = ++loadingExample;
+  if (name === 'site') {
+    setReader(false);
+    setMode('url');
+    urlAssets = assets.checked = true;
+    address.value = siteURL;
+    activeName = $('example').value = name;
+    showSize();
+    await run();
+    return;
+  }
   busy(true);
   reset('Loading example…');
   message('Reading example…');
@@ -636,11 +680,12 @@ function smallControls() {
 
 export function start(sample) {
   if (initialized) {
-    if (samples.includes(sample) && sample !== activeName) loadExample(sample);
+    if (samples.includes(sample) && sample !== selectedExample()) loadExample(sample);
     else publicLink();
     return;
   }
   initialized = true;
+  strip.replaceChildren();
   for (const key of [...engines, 'browser']) pane(key);
   smallControls();
   nodes.browser.reference.onclick = () => {
@@ -669,9 +714,13 @@ export function start(sample) {
     setReader(!reader);
     if ((mode === 'html' && source.value.trim()) || (mode === 'url' && address.value.trim())) run();
   };
+  $('allowAssist').onchange = () => {
+    if ((mode === 'html' && source.value.trim()) || (mode === 'url' && address.value.trim())) run();
+  };
   assets.onchange = () => {
     if (mode === 'html') htmlAssets = assets.checked;
     else urlAssets = assets.checked;
+    publicLink();
     message('Choose Render to apply the asset setting.');
   };
   $('example').onchange = () => loadExample($('example').value);

@@ -124,6 +124,8 @@ export async function browserLayout(holder, source, signal) {
     stop: () => observer.disconnect(),
     ms: performance.now() - started,
     more,
+    left,
+    top,
     width,
     height,
   };

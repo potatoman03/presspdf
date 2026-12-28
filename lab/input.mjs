@@ -128,6 +128,7 @@ function cleanDocument(html) {
     RETURN_DOM: true,
     ADD_TAGS: ['link', 'style', 'title'],
     FORBID_TAGS: [...forbidden, 'meta'],
+    ADD_FORBID_CONTENTS: ['dialog'],
     FORBID_ATTR: [
       'srcset',
       'sizes',
@@ -161,18 +162,46 @@ function cleanDocument(html) {
     node.removeAttribute('xlink:href');
     if (node.localName !== 'img') node.removeAttribute('src');
   }
+  return root;
+}
+
+// Check destinations after simplification and asset replacement. A removed
+// fragment can still work as a link back to the original web page.
+function normalizeLinks(root, base) {
+  const ids = new Set([...root.querySelectorAll('[id]')].map((target) => target.id));
   for (const anchor of root.querySelectorAll('a[href]')) {
     const href = anchor.getAttribute('href').trim();
-    if (!/^(?:https?:\/\/|mailto:|tel:|#)/i.test(href)) anchor.removeAttribute('href');
+    if (href.startsWith('#') && href.length > 1) {
+      try {
+        if (ids.has(decodeURIComponent(href.slice(1)))) {
+          anchor.setAttribute('href', href);
+          continue;
+        }
+      } catch {
+        // A literal percent sign is allowed in a web URL.
+      }
+    }
+    const url = href && URL.canParse(href, base) ? new URL(href, base) : null;
+    if (url && /^(https?:|mailto:|tel:)$/.test(url.protocol) && !url.username && !url.password)
+      anchor.setAttribute('href', url.href);
+    else anchor.removeAttribute('href');
   }
-  return root;
+}
+
+function imageDimensions(element) {
+  for (const name of ['width', 'height']) {
+    const size = element.style[name].match(/^([\d.]+)px$/)?.[1] ?? element.getAttribute(name);
+    const value = Math.round(Number(size));
+    if (value > 0 && value <= 4096) element.setAttribute(name, value);
+    else element.removeAttribute(name);
+  }
 }
 function simplify(root) {
   const owner = root.ownerDocument;
   root.querySelector('head').replaceChildren();
   const style = owner.createElement('style');
   style.textContent =
-    '@page{size:A4;margin:44px}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#172e2b}h1{font-size:30px}h2{font-size:23px}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #afc1bc;padding:5px;text-align:left}pre{white-space:pre-wrap}';
+    '@page{size:A4;margin:44px}body{margin:0;font:16px/1.5 "IBM Plex Sans",Arial,sans-serif;color:#172e2b}h1{font-size:30px}h2{font-size:23px}img{max-width:100%}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #afc1bc;padding:5px;text-align:left}pre{white-space:pre-wrap}';
   root.querySelector('head').append(style);
   const permitted = new Set(
     'body article main section div p header footer aside h1 h2 h3 h4 h5 h6 a b strong em i u small pre code blockquote ol ul li table thead tbody tfoot tr th td br hr span img'.split(
@@ -188,8 +217,11 @@ function simplify(root) {
       element.replaceWith(...element.childNodes);
       continue;
     }
-    for (const { name } of [...element.attributes])
-      if (!['alt', 'src', 'href'].includes(name)) element.removeAttribute(name);
+    if (element.localName === 'img') imageDimensions(element);
+    for (const { name } of [...element.attributes]) {
+      if (element.localName === 'img' && (name === 'width' || name === 'height')) continue;
+      if (!['id', 'alt', 'src', 'href'].includes(name)) element.removeAttribute(name);
+    }
   }
   root.removeAttribute('dir');
   root.removeAttribute('style');
@@ -361,6 +393,7 @@ export async function prepare({ html, base, external, reader, signal }) {
       );
   }
   await Promise.all(operations);
+  normalizeLinks(root, base);
   if (skipped)
     notes.add(
       skipped +
