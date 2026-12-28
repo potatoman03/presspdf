@@ -33,18 +33,20 @@ try {
         }),
       );
       const canvas = document.querySelector('#pane-presspdf canvas');
-      let color = 0;
+      let chartPixels = 0;
       if (canvas) {
         const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-        // The field report has a conspicuous teal chart. A blank image can
-        // still produce a valid PDF, especially with nested images in WebKit.
-        for (let i = 0; i < data.length; i += 16) if (data[i + 1] - data[i] > 40) color++;
+        // Only the chart contains saturated orange. The green navigation
+        // and logo can be present even when the whole report image is blank.
+        for (let i = 0; i < data.length; i += 16) {
+          if (data[i] > 185 && data[i] - data[i + 1] > 55 && data[i + 2] < 140) chartPixels++;
+        }
       }
-      return { pdfs, logo: logo && [logo.width, logo.height], image: sample?.naturalWidth, color };
+      return { pdfs, logo: logo && [logo.width, logo.height], image: sample?.naturalWidth, chartPixels };
     });
     assert.deepEqual(results.pdfs, ['%PDF-', '%PDF-']);
     assert.deepEqual(results.logo, [27, 30]);
-    assert(results.image > 0 && results.color > 500);
+    assert(results.image > 0 && results.chartPixels > 200);
   }
 
   await page.goto(root.href);

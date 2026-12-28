@@ -1,7 +1,7 @@
 import { prepare, fromURL, maxBytes } from './input.mjs?v=2';
 import { printWasm, previewPDF, preload } from './client.mjs';
 import { browserLayout } from './browser.mjs?v=2';
-import { capture } from './assist.mjs?v=2';
+import { capture } from './assist.mjs?v=3';
 
 const $ = (id) => document.getElementById(id);
 const names = { presspdf: 'PressPDF', bloodpdf: 'BloodPDF', browser: 'Browser' };

@@ -21,6 +21,7 @@ function snapshot(doc) {
     target.textContent = [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
   }
   for (const node of root.querySelectorAll('meta,base,link,script')) node.remove();
+  for (const image of root.querySelectorAll('img')) image.decoding = 'sync';
   return new XMLSerializer().serializeToString(root);
 }
 
@@ -238,8 +239,10 @@ async function paint(xml, paper, view, page, scale, canvas, signal) {
       ctx.drawImage(picture, paper.left, paper.top, view.width * scale, view.height * scale);
     draw();
     if (view.hasImages) {
-      // WebKit may start decoding nested data images on the first draw.
-      await new Promise(requestAnimationFrame);
+      // The SVG can finish decoding before its nested data images. Force
+      // the first draw to paint, then allow a full frame before copying it.
+      ctx.getImageData(0, 0, 1, 1);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       signal.throwIfAborted();
       ctx.fillRect(0, 0, paper.width, paper.height);
       draw();
